@@ -24,9 +24,12 @@ async function createAccount(t) {
   const password = crypto.randomUUID();
   const { id } = await api('/auth/v1/admin/users', server, 'POST', { email, password, email_confirm: true });
   t.after(() => api(`/auth/v1/admin/users/${id}`, server, 'DELETE'));
-  const session = await api('/auth/v1/token?grant_type=password', client, 'POST', { email, password });
-  assert.equal(session.user.id, id);
-  return { id, headers: { ...client, Authorization: `Bearer ${session.access_token}` } };
+  async function login() {
+    const session = await api('/auth/v1/token?grant_type=password', client, 'POST', { email, password });
+    assert.equal(session.user.id, id);
+    return { ...client, Authorization: `Bearer ${session.access_token}` };
+  }
+  return { id, headers: await login(), login };
 }
 
 function createDraft(owner) {
@@ -82,6 +85,27 @@ test('sahip taslağı yalnız süresi dolmadan indirir, yükleme veya imzalama y
   } finally {
     await api(`${objects}/${bucket}`, server, 'DELETE', { prefixes: [path] });
   }
+});
+
+test('etiketler ve dolap sürümü ikinci oturumda günceldir, başka hesap parçaya erişemez', async t => {
+  const owner = await createAccount(t);
+  const other = await createAccount(t);
+  const [item] = await api('/rest/v1/garments', server, 'POST', {
+    account_id: owner.id, name: 'Gömlek', category: 'top', color: 'white',
+  });
+  const wardrobe = `/rest/v1/accounts?id=eq.${owner.id}&select=id,version:wardrobe_version::text,garments(id,name,category,color,subtype,photoPath:photo_path,updatedAt:updated_at)&garments.order=updated_at.desc,id`;
+  const garment = `/rest/v1/garments?account_id=eq.${owner.id}&id=eq.${item.id}`;
+  const labels = { name: 'Lacivert ceket', category: 'outerwear', color: 'blue', subtype: 'jacket' };
+  const [before] = await api(wardrobe, owner.headers);
+  assert.deepEqual(await api(wardrobe, other.headers), []);
+  assert.deepEqual(await api(garment, other.headers, 'PATCH', labels), []);
+  const original = `${garment}&updated_at=eq.${encodeURIComponent(item.updated_at)}`;
+  const [saved] = await api(original, owner.headers, 'PATCH', labels);
+  assert.deepEqual(await api(original, await owner.login(), 'PATCH', { color: 'green' }), []);
+  const [after] = await api(wardrobe, owner.headers);
+  assert.equal(after.version, String(BigInt(before.version) + 1n));
+  assert.deepEqual(after.garments, [{ id: item.id, ...labels, photoPath: item.photo_path, updatedAt: saved.updated_at }]);
+  assert.deepEqual(await api(wardrobe, await owner.login()), [after]);
 });
 
 test('taslaktan parçaya geçişte fotoğraf yalnızca aktif sahibine açık kalır', async t => {

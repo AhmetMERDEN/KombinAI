@@ -4,9 +4,12 @@ import { key, url } from './supabaseConfig';
 const uuid = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 const photoPath = new RegExp(`^(${uuid})/${uuid}[.]jpg$`);
 
+export function ownsPhoto(session: Session, path: string) {
+  return photoPath.exec(path)?.[1] === session.userId;
+}
+
 export async function downloadPhoto(session: Session, path: string): Promise<Uint8Array> {
-  const match = photoPath.exec(path);
-  if (!url || !key || !session.accessToken || !match || match[1] !== session.userId) {
+  if (!url || !key || !session.accessToken || !ownsPhoto(session, path)) {
     throw new Error('Fotoğraf indirilemedi.');
   }
 

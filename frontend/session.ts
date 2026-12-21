@@ -52,7 +52,14 @@ export class Account {
       ([bytes]) => show(bytes));
   }
 
-  async load<T>(name: Collection, request: () => Promise<T[]>, show?: (data: T[]) => void) {
+  load<T>(name: Collection, request: () => Promise<T[]>, show?: (data: T[]) => void) {
+    return this.run(request, data => {
+      this.cache[name] = data;
+      show?.(data);
+    });
+  }
+
+  async run<T>(request: () => Promise<T>, show: (data: T) => void) {
     if (this.closed || Date.now() >= this.session.expiresAt) return;
     let data;
     try {
@@ -62,7 +69,6 @@ export class Account {
       return;
     }
     if (this.closed || Date.now() >= this.session.expiresAt) return;
-    this.cache[name] = data;
-    show?.(data);
+    show(data);
   }
 }
