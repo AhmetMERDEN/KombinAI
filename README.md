@@ -9,10 +9,12 @@ React 19.3.0 ve TypeScript kullanır.
   [arayüz tasarımını](frontend/FRONTEND-TASARIMI.md) içerir.
   `index.ts` uygulamayı Expo'ya kaydeder. `App.tsx` giriş ekranlarını ve oturum
   kontrolünü, `session.ts` güvenli saklamayı ve hesaba özel önbellekleri,
-  `auth.ts` kod isteklerini, `supabaseConfig.ts` bağlantı ayarlarını,
+  `photos.ts` oturumla fotoğraf indirmeyi, `auth.ts` kod isteklerini,
+  `supabaseConfig.ts` bağlantı ayarlarını,
   `app.json` Android ve iOS ayarlarını tanımlar.
 - [backend/](backend/) yerel Supabase yapılandırmasını, dolap ve favori tablolarını,
-  ortak parça sözleşmesini, SQL ve Mailpit testlerini içerir.
+  [özel fotoğraf alanını](backend/README.md#özel-fotoğraflar), ortak parça
+  sözleşmesini, SQL, Storage ve Mailpit testlerini içerir.
   Giriş ekranı çevrimdışı açılır. Kod göndermek ve doğrulamak için backend gerekir.
 
 ## Yerel Supabase ve Mailpit
@@ -37,6 +39,8 @@ Bulut hesabı ve harici SMTP gerekmez.
 `npm test` her çalıştırmada yerel bir deneme hesabı oluşturur. Kayıt ve giriş
 kodlarını [Mailpit](http://127.0.0.1:54324) üzerinden okuyup doğrular.
 Her iki iletide de bağlantı olmadan altı haneli kod görünmelidir.
+Storage testleri ayrıca geçici hesaplar ve örnek bir JPEG kullanır. Dosyanın
+sahibiyle indirilebildiğini, başka hesapla ve oturumsuz indirilemediğini sınar.
 
 ### Mobil bağlantı
 
@@ -69,6 +73,9 @@ Uygulamayı yeniden açtığınızda e-posta alanı boş olmalıdır.
 Çıkış cihazdaki oturumu ve bellekteki parça, fotoğraf, favori ve önerileri temizler.
 Hesaba bağlı verileri `Account.load` ile yükleyin. Kapanan oturumun geç gelen
 yanıtları önbelleğe yazılmaz ve ekranın güncelleme işlevine iletilmez.
+Parça veya taslak fotoğrafını `account.loadPhoto(photoPath, show)` ile indirin.
+`photoPath` sunucudan gelen göreli yoldur. `show` JPEG baytlarını
+(`Uint8Array`) yalnızca oturum hâlâ açıksa alır.
 
 Servisleri verileri koruyarak durdurmak için `backend/` içinde `npm stop`
 çalıştırın. Yapılandırma veya şablon değişince durdurup `npm start` ile açın.

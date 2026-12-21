@@ -44,6 +44,58 @@ async function start() {
 
 const session = { userId: 'a', accessToken: 'test', expiresAt: Date.now() + 3600000 };
 
+const ownerId = '00000000-0000-0000-0000-000000000001';
+const path = `${ownerId}/11111111-1111-4111-8111-111111111111.jpg`;
+const bytes = new Uint8Array([255, 216, 255, 217]);
+const photo = { ok: true, headers: { get: () => 'image/jpeg' }, arrayBuffer: async () => bytes.buffer };
+
+test('fotoğrafı etkin hesabın oturumuyla indirir ve çıkışta temizler', async () => {
+  const account = new Account({ ...session, userId: ownerId });
+  request.mockResolvedValueOnce(photo);
+  const show = jest.fn();
+  await account.loadPhoto(path, show);
+  expect(request).toHaveBeenCalledWith(
+    `https://example.com/storage/v1/object/authenticated/wardrobe-photos/${path}`,
+    expect.objectContaining({ headers: expect.objectContaining({ apikey: 'test-key', Authorization: 'Bearer test' }) }),
+  );
+  expect(show).toHaveBeenCalledWith(bytes);
+  expect(account.cache.photos).toEqual([bytes]);
+  account.close();
+  expect(account.cache.photos).toBeUndefined();
+});
+
+test('başka hesap, geçersiz yol ve kapalı oturum için istek göndermez', async () => {
+  const account = new Account({ ...session, userId: ownerId });
+  for (const invalid of [path.replace(ownerId, '22222222-2222-4222-8222-222222222222'),
+    `${ownerId}/../${path}`, `${path}?download`, 'https://example.org/photo.jpg']) {
+    await expect(account.loadPhoto(invalid, jest.fn())).rejects.toThrow();
+  }
+  const invalidOwner = new Account({ ...session, userId: '..' });
+  await expect(invalidOwner.loadPhoto(path.replace(ownerId, '..'), jest.fn())).rejects.toThrow();
+  account.close();
+  await account.loadPhoto(path, jest.fn());
+  expect(request).not.toHaveBeenCalled();
+});
+
+test('JPEG olmayan yanıtı fotoğraf olarak saklamaz', async () => {
+  const account = new Account({ ...session, userId: ownerId });
+  request.mockResolvedValueOnce({ ...photo, headers: { get: () => 'text/html' } });
+  await expect(account.loadPhoto(path, jest.fn())).rejects.toThrow('Fotoğraf indirilemedi.');
+  expect(account.cache.photos).toBeUndefined();
+});
+
+test('erişim reddedildiğinde ya da çıkıştan sonra gelen fotoğrafı göstermez', async () => {
+  const account = new Account({ ...session, userId: ownerId });
+  const show = jest.fn();
+  request.mockResolvedValueOnce(response({}, 403)).mockResolvedValueOnce(photo);
+  await expect(account.loadPhoto(path, show)).rejects.toThrow('Fotoğraf indirilemedi.');
+  const late = account.loadPhoto(path, show);
+  account.close();
+  await late;
+  expect(show).not.toHaveBeenCalled();
+  expect(account.cache.photos).toBeUndefined();
+});
+
 test('yeniden açılışta oturumu yükler, çıkıştan sonra giriş ekranında kalır', async () => {
   request.mockResolvedValueOnce(response()).mockResolvedValueOnce(response({
     user: { id: 'a' }, access_token: 'test', expires_in: 3600,

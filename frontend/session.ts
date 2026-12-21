@@ -1,6 +1,7 @@
 import * as storage from 'expo-secure-store';
 
 import type { Session } from './auth';
+import { downloadPhoto } from './photos';
 
 const key = 'kombinai.session.v1';
 
@@ -44,6 +45,11 @@ export class Account {
   close() {
     this.closed = true;
     for (const name of Object.keys(this.cache) as Collection[]) delete this.cache[name];
+  }
+
+  loadPhoto(path: string, show: (bytes: Uint8Array) => void) {
+    return this.load('photos', async () => [await downloadPhoto(this.session, path)],
+      ([bytes]) => show(bytes));
   }
 
   async load<T>(name: Collection, request: () => Promise<T[]>, show?: (data: T[]) => void) {
