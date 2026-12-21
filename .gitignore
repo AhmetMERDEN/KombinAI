@@ -1,2 +1,43 @@
+# Yerel proje notları
 /AGENTS.md
 /docs/
+
+# Ortam değişkenleri
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+# Node.js, TypeScript ve test çıktıları
+node_modules/
+coverage/
+dist/
+*.tsbuildinfo
+.eslintcache
+npm-debug.log*
+
+# Expo ve React Native
+.expo/
+/frontend/web-build/
+/frontend/expo-env.d.ts
+/frontend/android/
+/frontend/ios/
+/frontend/.metro-health-check*
+
+# Mobil imzalama dosyaları
+/frontend/credentials.json
+*.jks
+*.keystore
+*.p8
+*.p12
+*.key
+*.mobileprovision
+
+# Supabase CLI yerel dosyaları
+/backend/supabase/.temp/
+/backend/supabase/.branches/
+
+# İşletim sistemi
+.DS_Store
+Thumbs.db
+Desktop.ini
