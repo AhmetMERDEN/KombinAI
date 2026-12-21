@@ -1,0 +1,19 @@
+{
+  "expo": {
+    "name": "KombinAI",
+    "slug": "kombinai",
+    "version": "1.0.0",
+    "platforms": [
+      "android",
+      "ios"
+    ],
+    "userInterfaceStyle": "light",
+    "backgroundColor": "#F7F5EF",
+    "android": {
+      "package": "com.ahmetmerden.kombinai"
+    },
+    "ios": {
+      "bundleIdentifier": "com.ahmetmerden.kombinai"
+    }
+  }
+}
