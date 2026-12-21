@@ -1,12 +1,15 @@
+import { uuid } from 'expo';
 import * as picker from 'expo-image-picker';
 import * as storage from 'expo-secure-store';
 import { useEffect, useRef, useState } from 'react';
 import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import type { Account } from '../../session';
+import { sendDraft } from './photoDraft';
 import { pickPhoto } from './photoPicker';
 
 const failed = 'Fotoğraf açılamadı. Tekrar çek veya başka bir fotoğraf seç.';
+const uploadFailed = 'Taslak yüklenemedi. Tekrar dene veya başka bir fotoğraf seç.';
 
 function PhotoNotice({ userId }: { userId: string }) {
   const key = `kombinai.photoNotice.v1.${userId}`;
@@ -37,6 +40,9 @@ export function PhotoIntakeScreen({ account, initialUri, initialFailure, onCance
   account: Account; initialUri?: string; initialFailure?: boolean; onCancel: () => void;
 }) {
   const [uri, setUri] = useState(initialUri);
+  const draftId = useRef<string | undefined>(undefined);
+  const [uploaded, setUploaded] = useState(false);
+  const [sending, setSending] = useState(false);
   const active = useRef(true);
   const [error, setError] = useState<string | undefined>(initialFailure ? failed : undefined);
   const [busy, setBusy] = useState(false);
@@ -46,8 +52,40 @@ export function PhotoIntakeScreen({ account, initialUri, initialFailure, onCance
     return () => { active.current = false; };
   }, []);
 
+  function discard() {
+    const id = draftId.current;
+    draftId.current = undefined;
+    setUploaded(false);
+    // Offline drafts expire even when the discard request cannot reach the server.
+    if (id) void account.run(() => sendDraft(account.session, id, 'discard'), () => {}).catch(() => {});
+  }
+
+  function cancel() {
+    if (sending) return;
+    discard();
+    onCancel();
+  }
+
   function show(next: string) {
-    if (active.current) setUri(next);
+    if (!active.current) return;
+    discard();
+    setUri(next);
+  }
+
+  async function upload() {
+    if (!uri || busy || sending) return;
+    setSending(true);
+    setError(undefined);
+    try {
+      const id = draftId.current ??= uuid.v4();
+      await account.run(() => sendDraft(account.session, id, 'analyze', uri), () => {
+        if (active.current && draftId.current === id) setUploaded(true);
+      });
+    } catch {
+      setError(uploadFailed);
+    } finally {
+      setSending(false);
+    }
   }
 
   async function pick(source: 'camera' | 'gallery') {
@@ -79,29 +117,36 @@ export function PhotoIntakeScreen({ account, initialUri, initialFailure, onCance
   }
 
   return (
-    <Modal animationType="slide" onRequestClose={onCancel}>
+    <Modal animationType="slide" onRequestClose={cancel}>
       <ScrollView contentContainerStyle={styles.page}>
         <View style={styles.content}>
           <View style={styles.row}>
             <Text accessibilityRole="header" style={styles.title}>{uri ? 'Önizleme' : 'Parça ekle'}</Text>
-            <Pressable accessibilityRole="button" style={styles.link} onPress={onCancel}>
+            <Pressable accessibilityRole="button" style={styles.link} disabled={sending} onPress={cancel}>
               <Text style={styles.label}>Vazgeç</Text>
             </Pressable>
           </View>
           {uri ? (
             <Image key={uri} source={{ uri }} accessibilityLabel="Seçilen fotoğraf" resizeMode="contain"
-              style={styles.image} onError={() => { setUri(undefined); setError(failed); }} />
+              style={styles.image} onError={() => { discard(); setUri(undefined); setError(failed); }} />
           ) : (
             <Text style={styles.body}>Tek bir kıyafeti iyi ışıkta, tamamı görünecek şekilde fotoğrafla.</Text>
           )}
-          <Text style={styles.caption}>Bu önizleme cihazında kalır. Fotoğrafın sunucuya gönderilmez.</Text>
+          <Text style={styles.caption}>{uploaded ? 'Taslak yüklendi. 24 saat geçerli.' :
+            'Yüklemeyi seçtiğinde fotoğrafın 24 saat boyunca özel taslak olarak saklanır.'}</Text>
           <PhotoNotice userId={account.session.userId} />
           {error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
-          <Pressable accessibilityRole="button" disabled={busy} onPress={() => void pick('camera')}
+          {uri && !uploaded && (
+            <Pressable accessibilityRole="button" disabled={busy || sending} onPress={() => void upload()}
+              style={styles.button}>
+              <Text style={styles.label}>{sending ? 'Yükleniyor…' : error === uploadFailed ? 'Tekrar dene' : 'Taslağı yükle'}</Text>
+            </Pressable>
+          )}
+          <Pressable accessibilityRole="button" disabled={busy || sending} onPress={() => void pick('camera')}
             style={[styles.button, styles.primary, busy && styles.disabled]}>
             <Text style={[styles.label, styles.white]}>{uri ? 'Yeniden çek' : 'Fotoğraf çek'}</Text>
           </Pressable>
-          <Pressable accessibilityRole="button" disabled={busy} onPress={() => void pick('gallery')}
+          <Pressable accessibilityRole="button" disabled={busy || sending} onPress={() => void pick('gallery')}
             style={[styles.button, busy && styles.disabled]}>
             <Text style={styles.label}>Galeriden seç</Text>
           </Pressable>

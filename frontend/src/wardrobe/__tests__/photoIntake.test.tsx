@@ -25,6 +25,28 @@ jest.mock('expo-file-system', () => ({
 jest.mock('../wardrobeRepository', () => ({ getWardrobe: jest.fn() }));
 jest.mock('../preparePhoto', () => ({ preparePhoto: jest.fn() }));
 
+jest.mock('../../../supabaseConfig', () => ({ url: 'https://example.test', key: 'test' }));
+
+test('kesintide aynı taslağı tekrar gönderir, vazgeçince bırakır', async () => {
+  gallery.mockResolvedValueOnce(photo(first));
+  await open();
+  await press('Galeriden seç');
+  const send = jest.mocked(globalThis.fetch);
+  send.mockRejectedValueOnce(new Error());
+  await press('Taslağı yükle');
+  expect(screen.getByRole('alert')).toBeOnTheScreen();
+  const endpoint = String(send.mock.calls[0][0]);
+  const draftId = endpoint.split('draftId=')[1];
+  expect(draftId).toBeTruthy();
+  send.mockResolvedValueOnce({ ok: true, json: async () => ({ draftId, status: 'uploaded' }) } as Response);
+  await press('Tekrar dene');
+  expect(send.mock.calls[1][0]).toBe(endpoint);
+  expect(screen.getByText(/Taslak yüklendi/)).toBeOnTheScreen();
+  send.mockResolvedValueOnce({ ok: true, json: async () => ({ draftId, status: 'discarded' }) } as Response);
+  await press('Vazgeç');
+  expect(send.mock.calls[2][0]).toBe(endpoint.replace('analyze', 'discard'));
+});
+
 const camera = jest.mocked(picker.launchCameraAsync);
 const gallery = jest.mocked(picker.launchImageLibraryAsync);
 const permission = jest.mocked(picker.getCameraPermissionsAsync);
