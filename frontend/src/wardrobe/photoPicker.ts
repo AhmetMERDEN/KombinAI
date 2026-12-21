@@ -1,15 +1,17 @@
+import { fromByteArray } from 'base64-js';
 import { File, Paths } from 'expo-file-system';
 import * as picker from 'expo-image-picker';
 import * as storage from 'expo-secure-store';
 import { Platform } from 'react-native';
 
 import type { Account } from '../../session';
+import { preparePhoto } from './preparePhoto';
 
 const pendingKey = 'kombinai.pendingPhoto.v1';
 const options: picker.ImagePickerOptions = { mediaTypes: ['images'], allowsMultipleSelection: false };
 
 // Expo SDK 58 writes UUID-named copies under ImagePicker. Never delete gallery originals.
-export function releasePhoto(uri?: string) {
+function releasePhoto(uri?: string) {
   if (!uri?.startsWith('file:///')) return;
   try {
     const root = Paths.cache.uri.replace(/\/$/, '') + '/ImagePicker/';
@@ -26,12 +28,19 @@ async function select(account: Account, source: 'camera' | 'gallery' | 'pending'
   if (source === 'pending') {
     if (Platform.OS !== 'android') return null;
     const marker = await storage.getItemAsync(pendingKey).catch(() => null);
-    const result = await picker.getPendingResultAsync();
-    if (marker) await storage.deleteItemAsync(pendingKey).catch(() => {});
-    if (!result || 'code' in result) return null;
-    if (marker === owner) return result;
-    result.assets?.forEach(asset => releasePhoto(asset.uri));
-    return null;
+    try {
+      const result = await picker.getPendingResultAsync();
+      if (!result) return null;
+      if ('code' in result) throw new Error('Fotoğraf açılamadı');
+      if (marker === owner) return result;
+      result.assets?.forEach(asset => releasePhoto(asset.uri));
+      return null;
+    } catch (error) {
+      if (marker === owner) throw error;
+      return null;
+    } finally {
+      if (marker) await storage.deleteItemAsync(pendingKey).catch(() => {});
+    }
   }
 
   const android = Platform.OS === 'android';
@@ -47,25 +56,21 @@ async function select(account: Account, source: 'camera' | 'gallery' | 'pending'
 
 export async function pickPhoto(account: Account, source: 'camera' | 'gallery' | 'pending',
   show: (uri: string) => void) {
-  let unclaimed: string | undefined;
-  try {
-    await account.run(async () => {
-      const result = await select(account, source);
-      if (!result || result.canceled) return;
+  await account.run(async () => {
+    const result = await select(account, source);
+    if (!result || result.canceled) return;
+    try {
       const [asset] = result.assets;
       if (result.assets.length !== 1 || (asset.type && asset.type !== 'image') ||
           !/^(file|content):\/\/.+/.test(asset.uri)) {
-        result.assets.forEach(item => releasePhoto(item.uri));
         throw new Error('Geçersiz fotoğraf');
       }
-      unclaimed = asset.uri;
-      return asset.uri;
-    }, uri => {
-      if (uri) show(uri);
-      unclaimed = undefined;
-    });
-  } finally {
+      return await preparePhoto(asset.uri);
+    } finally {
+      result.assets.forEach(item => releasePhoto(item.uri));
+    }
+  }, bytes => {
     // Account.run drops late results when the session has ended.
-    releasePhoto(unclaimed);
-  }
+    if (bytes) show('data:image/jpeg;base64,' + fromByteArray(bytes));
+  });
 }

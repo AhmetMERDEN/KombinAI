@@ -100,6 +100,17 @@ açın. İlk kullanımda analiz ve saklama açıklaması görünür. **Anladım*
 cihazda hesap başına tutulur. Bu sürüm yalnızca yerel önizleme sunar.
 Fotoğraf sunucuya gönderilmez, analiz edilmez ve dolaba eklenmez.
 
+Kamera ve galeri seçimleri önizlemeden önce cihazda
+[JPEG'e dönüştürülür](frontend/src/wardrobe/preparePhoto.ts).
+[Expo ImageManipulator](https://docs.expo.dev/versions/v58.0.0/sdk/imagemanipulator/#imageloadoptions)
+fotoğrafın yönünü ve oranını korur. Uzun kenar en fazla 1.600 pikseldir.
+Küçük fotoğraflar büyütülmez. Uygulama GPS dahil EXIF bilgilerini kaldırır.
+Çıktı 5 MiB'ı aşarsa veya dosya açılamazsa başka bir fotoğraf seçebilirsiniz.
+Önizleme yalnızca işlenmiş JPEG'i kullanır. Galerideki asıl dosya değişmez.
+
+Yönü sınamak için [yapay GPS verili örneği](frontend/src/wardrobe/__tests__/fixtures/gps.jpg)
+galeriden seçin. Önizleme dikey olmalı, kırmızı alan üstte ve mavi alan altta görünmelidir.
+
 Android'de [Expo ImagePicker](https://docs.expo.dev/versions/v58.0.0/sdk/imagepicker/)
 akışını doğrulamak için **Fotoğraf çek** ile kamera iznini reddedin.
 **Galeriden seç** ile tek fotoğraf seçip önizlemeyi kontrol edin.
