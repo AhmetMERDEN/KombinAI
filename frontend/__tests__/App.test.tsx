@@ -1,6 +1,15 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 
 import App from '../App';
+import * as storage from 'expo-secure-store';
+import { Account } from '../session';
+
+let saved: string | null;
+jest.mock('expo-secure-store', () => ({
+  getItemAsync: jest.fn(),
+  setItemAsync: jest.fn(),
+  deleteItemAsync: jest.fn(),
+}));
 
 const email = 'test@example.com';
 const request = jest.fn();
@@ -8,6 +17,10 @@ const originalFetch = globalThis.fetch;
 jest.mock('../supabaseConfig', () => ({ url: 'https://example.com', key: 'test-key' }));
 
 beforeEach(() => {
+  saved = null;
+  jest.mocked(storage.getItemAsync).mockImplementation(async () => saved);
+  jest.mocked(storage.setItemAsync).mockImplementation(async (_, value) => { saved = value; });
+  jest.mocked(storage.deleteItemAsync).mockImplementation(async () => { saved = null; });
   globalThis.fetch = request.mockReset();
 });
 
@@ -28,6 +41,88 @@ async function start() {
   await enter('E-posta adresi', ' Test@example.com ');
   await press('Kod gönder');
 }
+
+const session = { userId: 'a', accessToken: 'test', expiresAt: Date.now() + 3600000 };
+
+test('yeniden açılışta oturumu yükler, çıkıştan sonra giriş ekranında kalır', async () => {
+  request.mockResolvedValueOnce(response()).mockResolvedValueOnce(response({
+    user: { id: 'a' }, access_token: 'test', expires_in: 3600,
+  }));
+  await start();
+  await enter('Doğrulama kodu', '123456');
+  await press('Doğrula');
+  await screen.unmount();
+  await render(<App />);
+  expect(screen.getByText('Dolabım')).toBeOnTheScreen();
+  await press('Çıkış yap');
+  expect(screen.getByLabelText('E-posta adresi')).toHaveDisplayValue('');
+  expect(saved).toBeNull();
+  await screen.unmount();
+  await render(<App />);
+  expect(screen.queryByText('Dolabım')).toBeNull();
+  expect(request).toHaveBeenCalledTimes(2);
+});
+
+test.each(['{', '{}', JSON.stringify({ ...session, expiresAt: 1 })])('geçersiz kaydı siler (%#)', async value => {
+  saved = value;
+  await render(<App />);
+  expect(screen.getByLabelText('E-posta adresi')).toBeOnTheScreen();
+  expect(saved).toBeNull();
+});
+
+test('oturum süresi dolunca kaydı siler ve girişe döner', async () => {
+  jest.useFakeTimers();
+  try {
+    saved = JSON.stringify({ ...session, expiresAt: Date.now() + 1000 });
+    await render(<App />);
+    expect(screen.getByText('Dolabım')).toBeOnTheScreen();
+    await act(async () => { jest.advanceTimersByTime(1000); });
+    expect(saved).toBeNull();
+    expect(screen.getByLabelText('E-posta adresi')).toBeOnTheScreen();
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test('kayıt hatasında dolabı açmaz ve depolama hatasının ayrıntılarını gizler', async () => {
+  jest.mocked(storage.setItemAsync).mockRejectedValueOnce(new Error('internal'));
+  request.mockResolvedValueOnce(response()).mockResolvedValueOnce(response({
+    user: { id: 'a' }, access_token: 'test', expires_in: 3600,
+  }));
+  await start();
+  await enter('Doğrulama kodu', '123456');
+  await press('Doğrula');
+  expect(screen.getByText(/Oturum güvenle kaydedilemedi/)).toBeOnTheScreen();
+  expect(screen.queryByText('Dolabım')).toBeNull();
+});
+
+test('silme hatasında dolabı kapatır ve çıkışın tekrar denenmesini sağlar', async () => {
+  saved = JSON.stringify(session);
+  jest.mocked(storage.deleteItemAsync).mockRejectedValueOnce(new Error());
+  await render(<App />);
+  await press('Çıkış yap');
+  expect(screen.queryByText('Dolabım')).toBeNull();
+  await press('Tekrar dene');
+  expect(saved).toBeNull();
+  expect(screen.getByLabelText('E-posta adresi')).toBeOnTheScreen();
+});
+
+test('çıkış dört önbelleği boşaltır ve geciken sonuç yeni oturuma ulaşmaz', async () => {
+  const a = new Account(session);
+  for (const name of ['items', 'photos', 'favorites', 'suggestions'] as const) {
+    await a.load(name, async () => ['a']);
+  }
+  expect(a.cache.items).toEqual(['a']);
+  const show = jest.fn();
+  const late = a.load('items', async () => ['late'], show);
+  a.close();
+  const b = new Account({ ...session, userId: 'b' });
+  await b.load('items', async () => ['b'], show);
+  await late;
+  expect(show.mock.calls).toEqual([[['b']]]);
+  expect(a.cache).toEqual({});
+  expect(b.cache).toEqual({ items: ['b'] });
+});
 
 test('geçersiz adresi göndermeden düzeltme ister', async () => {
   await render(<App />);
