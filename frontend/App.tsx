@@ -3,6 +3,7 @@ import { AppState, Pressable, ScrollView, StyleSheet, Text, TextInput, View } fr
 
 import { type Session, submitOtp } from './auth';
 import { Account, clearSession, restoreSession, saveSession } from './session';
+import { WardrobeScreen } from './src/wardrobe/WardrobeScreen';
 
 export default function App() {
   const [account, setAccount] = useState<Account | null>(null);
@@ -66,6 +67,10 @@ export default function App() {
     };
   }, [account]);
 
+  if (status === 'ready' && account) {
+    return <WardrobeScreen key={account.session.userId} account={account} onLogout={() => void logout(account)} />;
+  }
+
   return (
     <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled"
       automaticallyAdjustKeyboardInsets>
@@ -80,14 +85,6 @@ export default function App() {
           </>
         ) : status !== 'ready' ? (
           <Text style={styles.description}>Lütfen bekle…</Text>
-        ) : account ? (
-          <>
-            <Text accessibilityRole="header" style={styles.title}>Dolabım</Text>
-            <Text style={styles.description}>Dolabında henüz parça yok.</Text>
-            <Pressable accessibilityRole="button" style={styles.secondary} onPress={() => void logout(account)}>
-              <Text style={styles.label}>Çıkış yap</Text>
-            </Pressable>
-          </>
         ) : <Login onLogin={login} />}
       </View>
     </ScrollView>

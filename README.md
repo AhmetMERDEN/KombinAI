@@ -10,8 +10,10 @@ React 19.3.0 ve TypeScript kullanır.
   `index.ts` uygulamayı Expo'ya kaydeder. `App.tsx` giriş ekranlarını ve oturum
   kontrolünü, `session.ts` güvenli saklamayı ve hesaba özel önbellekleri,
   `photos.ts` oturumla fotoğraf indirmeyi, `auth.ts` kod isteklerini,
+  [src/wardrobe/](frontend/src/wardrobe/) dolap listesini, düzenleme formunu ve Supabase sorgularını,
   `supabaseConfig.ts` bağlantı ayarlarını,
   `app.json` Android ve iOS ayarlarını tanımlar.
+  `metro.config.js` ortak etiket tanımlarını `backend/supabase/functions/_shared/` dizininden yükler.
 - [backend/](backend/) yerel Supabase yapılandırmasını, dolap ve favori tablolarını,
   [özel fotoğraf alanını](backend/README.md#özel-fotoğraflar), ortak parça
   sözleşmesini, SQL, Storage ve Mailpit testlerini içerir.
@@ -63,7 +65,7 @@ Uygulamada bir deneme adresi girip **Kod gönder** düğmesine dokunun.
 içinde girip **Doğrula** düğmesine dokunun. Yanlış veya süresi dolmuş kod
 dolabı açmaz. **Yeni kod iste** ile tekrar deneyin.
 İlk doğrulama ve sonraki girişler aynı akışı kullanır. Başarılı doğrulama
-boş **Dolabım** ekranını açar. Uygulama oturumu cihazda
+**Dolabım** ekranını açar. Uygulama oturumu cihazda
 [Expo SecureStore](https://docs.expo.dev/versions/latest/sdk/securestore/) ile saklar.
 Erişim belirtecinin süresi dolduğunda yeniden kod gerekir.
 
@@ -76,6 +78,20 @@ yanıtları önbelleğe yazılmaz ve ekranın güncelleme işlevine iletilmez.
 Parça veya taslak fotoğrafını `account.loadPhoto(photoPath, show)` ile indirin.
 `photoPath` sunucudan gelen göreli yoldur. `show` JPEG baytlarını
 (`Uint8Array`) yalnızca oturum hâlâ açıksa alır.
+
+### Dolabı görüntüleme ve düzenleme
+
+**Dolabım** yalnızca aktif hesabın kayıtlı parçalarını gösterir. Parça ekleme
+akışı henüz yok. Mevcut parçaları kategoriye göre filtreleyin veya listeyi
+aşağı çekerek yenileyin. Bir karta dokunup adı, kategoriyi, rengi veya türü
+düzenleyin. Kategoriyi değiştirdiğinizde tür **Bilinmiyor** olur.
+**Vazgeç** değişiklikleri atar. **Kaydet** etiketleri günceller ve dolabı
+sunucudaki sürümüyle yeniden yükler. Başka bir oturum aynı parçayı değiştirdiyse
+eski form güncel kaydı ezmez. **Değişiklikleri bırak ve yenile** ile son kaydı açabilirsiniz.
+
+Kaydı doğrulamak için uygulamayı kapatıp açın, ardından çıkış yapıp aynı
+hesapla tekrar girin. Güncel etiketler ve fotoğraf görünmelidir. Farklı
+hesapla giriş yaptığınızda önceki hesabın parçaları görünmemelidir.
 
 Servisleri verileri koruyarak durdurmak için `backend/` içinde `npm stop`
 çalıştırın. Yapılandırma veya şablon değişince durdurup `npm start` ile açın.
@@ -112,3 +128,5 @@ npm test
 
 Ekran testleri `frontend/__tests__/` altında jest-expo ve React Native
 Testing Library ile çalışır. Yeni testleri `Bilesen.test.tsx` biçiminde adlandırın.
+Dolap sorgularının testleri `frontend/src/wardrobe/__tests__/` altında
+`*.test.ts` biçimindedir. `npm test` iki dizini de çalıştırır.

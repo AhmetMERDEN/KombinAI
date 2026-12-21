@@ -48,6 +48,123 @@ const ownerId = '00000000-0000-0000-0000-000000000001';
 const path = `${ownerId}/11111111-1111-4111-8111-111111111111.jpg`;
 const bytes = new Uint8Array([255, 216, 255, 217]);
 const photo = { ok: true, headers: { get: () => 'image/jpeg' }, arrayBuffer: async () => bytes.buffer };
+const item = {
+  id: '22222222-2222-4222-8222-222222222222', name: 'Gömlek', category: 'top',
+  color: 'white', subtype: 'shirt', photoPath: path, updatedAt: '2026-12-21T10:00:00Z',
+};
+const owner = { ...session, userId: ownerId };
+const wardrobe = { id: ownerId, version: '1', garments: [item] };
+
+test('dolap yüklenirken, hata verdiğinde ve boşken doğru durumu gösterir', async () => {
+  saved = JSON.stringify(owner);
+  let finish!: () => void;
+  request.mockReturnValueOnce(new Promise(resolve => { finish = () => resolve(response({}, 503)); }))
+    .mockResolvedValueOnce(response([{ ...wardrobe, garments: [] }]));
+  await render(<App />);
+  expect(screen.getByText('Dolabın yükleniyor…')).toBeOnTheScreen();
+  await act(async () => finish());
+  expect(screen.getByText('Dolabın yüklenemedi.')).toBeOnTheScreen();
+  await press('Tekrar dene');
+  expect(screen.getByText('Dolabında henüz parça yok.')).toBeOnTheScreen();
+});
+
+test('fotoğraflı parçayı düzenler, sunucudan yeniler ve yeniden açıldığında güncel etiketleri gösterir', async () => {
+  saved = JSON.stringify(owner);
+  const labels = { name: 'Kot ceket', category: 'outerwear', color: 'blue', subtype: 'jacket' };
+  const updated = { ...item, ...labels };
+  const next = response([{ ...wardrobe, version: '2', garments: [updated] }]);
+  request.mockResolvedValueOnce(response([wardrobe])).mockResolvedValueOnce(photo);
+  await render(<App />);
+  expect(screen.getByLabelText('Gömlek fotoğrafı')).toHaveProp('source', { uri: 'data:image/jpeg;base64,/9j/2Q==' });
+  await press('Gömlek');
+  expect(screen.getByLabelText('Parça adı')).toHaveDisplayValue('Gömlek');
+  expect(screen.getByText('Üst')).toBeOnTheScreen();
+  expect(screen.getByText('Beyaz')).toBeOnTheScreen();
+  await enter('Parça adı', '   ');
+  expect(screen.getByRole('button', { name: 'Kaydet' })).toBeDisabled();
+  await enter('Parça adı', ' Kot ceket ');
+  await press('Kategori, Üst');
+  await press('Dış giyim');
+  await press('Tür, Bilinmiyor');
+  await press('Ceket');
+  await press('Renk, Beyaz');
+  await press('Mavi');
+  request.mockResolvedValueOnce(response([updated])).mockResolvedValueOnce(next).mockResolvedValueOnce(photo);
+  await press('Kaydet');
+  const [endpoint, options] = request.mock.calls.find(([, init]) => init.method === 'PATCH');
+  expect(endpoint).toContain(`account_id=eq.${ownerId}&id=eq.${item.id}`);
+  expect(endpoint).toContain(`&updated_at=eq.${encodeURIComponent(item.updatedAt)}`);
+  expect(options.headers.Authorization).toBe('Bearer test');
+  expect(JSON.parse(options.body)).toEqual(labels);
+  expect(screen.getByText('Kot ceket')).toBeOnTheScreen();
+  await screen.unmount();
+  request.mockReset().mockResolvedValueOnce(next).mockResolvedValueOnce(photo);
+  await render(<App />);
+  await press('Kot ceket');
+  expect(screen.getByText('Mavi')).toBeOnTheScreen();
+  expect(screen.getByText('Ceket')).toBeOnTheScreen();
+  await enter('Parça adı', 'Kaydedilmedi');
+  await press('Vazgeç');
+  expect(screen.getByText('Kot ceket')).toBeOnTheScreen();
+  expect(request).toHaveBeenCalledTimes(2);
+});
+
+test('kart açıldıktan sonra gelen fotoğrafı ayrıntıda gösterir', async () => {
+  saved = JSON.stringify(owner);
+  let finish!: () => void;
+  request.mockResolvedValueOnce(response([wardrobe]))
+    .mockReturnValueOnce(new Promise(resolve => { finish = () => resolve(photo); }));
+  await render(<App />);
+  await press('Gömlek');
+  await act(async () => finish());
+  expect(screen.getByLabelText('Gömlek fotoğrafı')).toBeOnTheScreen();
+});
+
+test('önceki oturumun geç yüklenen dolabını yeni hesapta göstermez', async () => {
+  saved = JSON.stringify(owner);
+  let finish!: () => void;
+  request.mockReturnValueOnce(new Promise(resolve => { finish = () => resolve(response([wardrobe])); }))
+    .mockResolvedValueOnce(response())
+    .mockResolvedValueOnce(response({ user: { id: item.id }, access_token: 'other', expires_in: 3600 }))
+    .mockResolvedValueOnce(response([{ id: item.id, version: '0', garments: [] }]));
+  await render(<App />);
+  await press('Çıkış yap');
+  await enter('E-posta adresi', email);
+  await press('Kod gönder');
+  await enter('Doğrulama kodu', '123456');
+  await press('Doğrula');
+  await act(async () => finish());
+  expect(screen.getByText('Dolabında henüz parça yok.')).toBeOnTheScreen();
+  expect(request).toHaveBeenCalledTimes(4);
+});
+
+test('başka hesaptan gelen dolabı ve fotoğrafı göstermez', async () => {
+  saved = JSON.stringify(owner);
+  request.mockResolvedValueOnce(response([{ ...wardrobe, id: item.id }]))
+    .mockResolvedValueOnce(response([{ ...wardrobe, garments: [{ ...item, photoPath: path.replace(ownerId, item.id) }] }]));
+  await render(<App />);
+  expect(screen.getByText('Dolabın yüklenemedi.')).toBeOnTheScreen();
+  await press('Tekrar dene');
+  expect(screen.queryByText('Gömlek')).toBeNull();
+  expect(request).toHaveBeenCalledTimes(2);
+});
+
+test('fotoğraf hatası düzenlemeyi engellemez, başarısız kayıtta form korunur', async () => {
+  saved = JSON.stringify(owner);
+  request.mockResolvedValueOnce(response([wardrobe])).mockResolvedValueOnce(response({}, 403))
+    .mockResolvedValueOnce(response([]));
+  await render(<App />);
+  expect(screen.getByText('Fotoğraf yüklenemedi')).toBeOnTheScreen();
+  await press('Gömlek');
+  await enter('Parça adı', 'Yeni ad');
+  await press('Kaydet');
+  expect(screen.getByText(/Kaydedilemedi/)).toBeOnTheScreen();
+  expect(screen.getByLabelText('Parça adı')).toHaveDisplayValue('Yeni ad');
+  request.mockResolvedValueOnce(response([{ ...wardrobe, version: '2', garments: [{ ...item, name: 'Son ad' }] }]))
+    .mockResolvedValueOnce(photo);
+  await press('Değişiklikleri bırak ve yenile');
+  expect(screen.getByText('Son ad')).toBeOnTheScreen();
+});
 
 test('fotoğrafı etkin hesabın oturumuyla indirir ve çıkışta temizler', async () => {
   const account = new Account({ ...session, userId: ownerId });
@@ -112,7 +229,10 @@ test('yeniden açılışta oturumu yükler, çıkıştan sonra giriş ekranında
   await screen.unmount();
   await render(<App />);
   expect(screen.queryByText('Dolabım')).toBeNull();
-  expect(request).toHaveBeenCalledTimes(2);
+  expect(request.mock.calls.map(([url]) => url.split('?')[0])).toEqual([
+    'https://example.com/auth/v1/otp', 'https://example.com/auth/v1/verify',
+    'https://example.com/rest/v1/accounts', 'https://example.com/rest/v1/accounts',
+  ]);
 });
 
 test.each(['{', '{}', JSON.stringify({ ...session, expiresAt: 1 })])('geçersiz kaydı siler (%#)', async value => {
@@ -200,7 +320,7 @@ test('yanlış veya süresi dolmuş koddan sonra yeni kodla dolabı açar', asyn
   expect(screen.getByLabelText('Doğrulama kodu')).toHaveDisplayValue('');
   await enter('Doğrulama kodu', '012345');
   await press('Doğrula');
-  expect(request).toHaveBeenLastCalledWith('https://example.com/auth/v1/verify',
+  expect(request).toHaveBeenNthCalledWith(4, 'https://example.com/auth/v1/verify',
     expect.objectContaining({ body: JSON.stringify({ email, type: 'email', token: '012345' }) }));
   expect(screen.getByText('Dolabım')).toBeOnTheScreen();
 });
