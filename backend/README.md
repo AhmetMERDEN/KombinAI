@@ -32,6 +32,28 @@ parçalarına bağlanamaz. Bir parçayı silmeden önce ilgili favoriler kaldır
 Eklenen, güncellenen veya silinen her parça kendi hesabının `wardrobe_version`
 sayacını bir artırır. Favori değişiklikleri sayacı etkilemez.
 
+## Fotoğraf taslağı
+
+Mobil istemci `POST /functions/v1/photo-intake?action=analyze&draftId=<UUIDv4>`
+isteğinde yayımlanabilir anahtarı ve oturumun Bearer belirtecini gönderir.
+İlk isteğin gövdesi ham `image/jpeg` verisidir. İşlev
+[Auth ile kullanıcıyı doğrular](https://supabase.com/docs/reference/javascript/auth-getuser)
+ve JPEG'i açarak en fazla 1.600 piksel kenar ve 5 MiB sınırını denetler.
+Yanıt `{ draftId, status: "uploaded", expiresAt }` biçimindedir.
+Analiz modeli henüz bağlı değildir.
+
+Yalnız sunucunun çağırabildiği `photo_intake` işlemi kimliği, hesabı ve
+dosya özetini aynı satırda tutar. Storage yüklemesi kesilirse aynı baytlarla
+yeniden deneyin. Yükleme tamamlandıktan sonra gövdesiz istek de kabul edilir.
+Tekrar denemek ilk istekte başlayan 24 saati uzatmaz.
+
+Aynı kimlikle gövdesiz `action=discard` erişimi kapatır ve dosyayı siler.
+Başarılı yanıt `{ draftId, status: "discarded" }` olur. Satır, gecikmiş
+yüklemelerin taslağı yeniden açmasını engeller. Süre dolması erişimi ve
+kaydı engeller. Süresi geçen dosyaların zamanlanmış temizliği ayrı bir iştir.
+Geçersiz kimlik biçimi 400, oturum hatası 401, erişilemeyen taslak 404,
+büyük gövde 413, geçersiz JPEG 415 ve geçici servis hatası 503 döndürür.
+
 ## Özel fotoğraflar
 
 `npm run db:migrate` özel `wardrobe-photos` alanını oluşturur. Alan yalnızca

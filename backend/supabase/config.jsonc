@@ -30,5 +30,5 @@
     }
   },
   "analytics": { "enabled": false },
-  "edge_runtime": { "enabled": false }
+  "edge_runtime": { "enabled": true }
 }

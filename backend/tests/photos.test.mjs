@@ -32,6 +32,52 @@ async function createAccount(t) {
   return { id, headers: await login(), login };
 }
 
+test('taslak yüklemesi tekil, hesaba bağlı ve bırakılana kadar tekrar edilebilir', async t => {
+  const owner = await createAccount(t);
+  const other = await createAccount(t);
+  const id = crypto.randomUUID();
+  const send = (headers, body, action = 'analyze', draftId = id) =>
+    fetch(`${base}/functions/v1/photo-intake?action=${action}&draftId=${draftId}`, {
+      method: 'POST', headers: { ...headers, 'Content-Type': 'image/jpeg' }, body,
+    });
+  assert.equal((await send(client, jpeg)).status, 401);
+  assert.equal((await send(owner.headers, jpeg, 'analyze', 'bad')).status, 400);
+  assert.equal((await send(owner.headers, Buffer.from([255,216,255,217]))).status, 415);
+  assert.equal((await send(owner.headers, Buffer.alloc(5242881))).status, 413);
+  assert.equal((await send(owner.headers)).status, 404);
+  const responses = await Promise.all([send(owner.headers, jpeg), send(owner.headers, jpeg)]);
+  for (const response of responses) {
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).draftId, id);
+  }
+  const rows = await api('/rest/v1/photo_drafts?id=eq.' + id, server);
+  assert.equal(rows.length, 1);
+  const [draft] = rows;
+  try {
+    assert.equal(Date.parse(draft.expires_at) - Date.parse(draft.created_at), 86400000);
+    await expectPhoto(draft.photo_path, owner.headers);
+    assert.equal((await send(other.headers, jpeg)).status, 404);
+    const changed = Buffer.concat([jpeg.subarray(0, 2), Buffer.from([255, 254, 0, 3, 65]), jpeg.subarray(2)]);
+    assert.equal((await send(owner.headers, changed)).status, 404);
+    assert.equal((await send(other.headers, undefined, 'discard')).status, 404);
+    assert.equal((await send(owner.headers)).status, 200);
+    assert.equal((await send(owner.headers, undefined, 'discard')).status, 200);
+    assert.equal((await send(owner.headers, undefined, 'discard')).status, 200);
+    assert.equal((await send(owner.headers, jpeg)).status, 404);
+    await denied(download(draft.photo_path, owner.headers));
+    const save = await fetch(base + '/rest/v1/garments', {
+      method: 'POST', headers: { ...server, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ account_id: owner.id, draft_id: id, name: 'Test', category: 'top', color: 'blue' }),
+    });
+    assert.equal(save.status, 409);
+    assert.equal((await save.json()).code, '23503');
+    await api(`/rest/v1/accounts?id=eq.${other.id}`, server, 'PATCH', { status: 'deleting' });
+    assert.equal((await send(other.headers, jpeg, 'analyze', crypto.randomUUID())).status, 404);
+  } finally {
+    await api(`${objects}/${bucket}`, server, 'DELETE', { prefixes: [draft.photo_path] });
+  }
+});
+
 function createDraft(owner) {
   return api('/rest/v1/photo_drafts', server, 'POST', {
     account_id: owner.id, expires_at: new Date(Date.now() + 3600000).toISOString(),

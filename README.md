@@ -43,6 +43,9 @@ kodlarını [Mailpit](http://127.0.0.1:54324) üzerinden okuyup doğrular.
 Her iki iletide de bağlantı olmadan altı haneli kod görünmelidir.
 Storage testleri ayrıca geçici hesaplar ve örnek bir JPEG kullanır. Dosyanın
 sahibiyle indirilebildiğini, başka hesapla ve oturumsuz indirilemediğini sınar.
+Taslak testleri [photo-intake](backend/supabase/functions/photo-intake/index.ts)
+işlevini çağırır. Önceden başlatılmış yerel ortamda işlev görünmüyorsa
+`backend/` içinde ayrı bir terminalde `npx supabase functions serve` çalıştırın.
 
 ### Mobil bağlantı
 
@@ -97,8 +100,11 @@ hesapla giriş yaptığınızda önceki hesabın parçaları görünmemelidir.
 
 **Dolabım** ekranında **Parça ekle** ile [fotoğraf ekranını](frontend/src/wardrobe/PhotoIntakeScreen.tsx)
 açın. İlk kullanımda analiz ve saklama açıklaması görünür. **Anladım** seçimi
-cihazda hesap başına tutulur. Bu sürüm yalnızca yerel önizleme sunar.
-Fotoğraf sunucuya gönderilmez, analiz edilmez ve dolaba eklenmez.
+cihazda hesap başına tutulur. Önizleme cihazda kalır. **Taslağı yükle**
+fotoğrafı özel alana gönderir. Bağlantı kesilirse aynı ekranda **Tekrar dene**
+aynı taslağı kullanır. **Vazgeç**, Android geri tuşu veya yeni bir seçim
+taslağı bırakma isteği gönderir. Çevrimdışıyken sunucudaki taslağın erişimi
+en geç 24 saat sonunda kapanır. Bu adım analiz yapmaz ve dolaba parça eklemez.
 
 Kamera ve galeri seçimleri önizlemeden önce cihazda
 [JPEG'e dönüştürülür](frontend/src/wardrobe/preparePhoto.ts).
