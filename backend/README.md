@@ -1,10 +1,11 @@
 # KombinAI backend
 
-Supabase kurulumu henüz yapılmadı. Planlanan dizinler aşağıdadır.
+[Yerel kurulum ve mobil bağlantı](../README.md#yerel-supabase-ve-mailpit)
 
-- `supabase/migrations/` veritabanı şemasını ve erişim politikalarını içerir.
-- `supabase/functions/` sunucuda çalışan Edge Functions kodunu içerir.
-- `supabase/tests/` veritabanı ve erişim politikası testlerini içerir.
+- `supabase/config.jsonc` yerel PostgreSQL, Auth ve Mailpit ayarlarını içerir.
+- `supabase/templates/email-otp.html` kayıt ve giriş için ortak kod şablonudur.
+- `tests/*.test.mjs` yerel entegrasyon testlerini içerir. Servisler açıkken
+  bu dizinde `npm test` çalıştırın.
 
 Mobil uygulamanın Supabase istemcisi `frontend/` altında kalır.
 Sunucuya özel anahtarlar mobil uygulamaya eklenmez.

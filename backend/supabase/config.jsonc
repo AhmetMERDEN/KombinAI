@@ -1,0 +1,34 @@
+{
+  "$schema": "https://supabase.com/schemas/config/v1.json",
+  "project_id": "kombinai",
+  "api": { "enabled": true, "port": 54321 },
+  "db": {
+    "port": 54322,
+    "major_version": 17,
+    "seed": { "enabled": false }
+  },
+  "local_smtp": { "enabled": true, "port": 54324 },
+  "auth": {
+    "enabled": true,
+    "site_url": "http://127.0.0.1:3000",
+    "enable_signup": true,
+    "email": {
+      "enabled": true,
+      "enable_confirmations": true,
+      "otp_length": 6,
+      "otp_expiry": 600,
+      "template": {
+        "confirmation": {
+          "subject": "KombinAI doğrulama kodun",
+          "content_path": "./supabase/templates/email-otp.html"
+        },
+        "magic_link": {
+          "subject": "KombinAI giriş kodun",
+          "content_path": "./supabase/templates/email-otp.html"
+        }
+      }
+    }
+  },
+  "analytics": { "enabled": false },
+  "edge_runtime": { "enabled": false }
+}

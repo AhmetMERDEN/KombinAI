@@ -9,8 +9,47 @@ React 19.3.0 ve TypeScript kullanır.
   [arayüz tasarımını](frontend/FRONTEND-TASARIMI.md) içerir.
   `index.ts` uygulamayı Expo'ya kaydeder. `App.tsx` başlangıç ekranını,
   `app.json` Android ve iOS ayarlarını tanımlar.
-- [backend/](backend/) planlanan Supabase altyapısına ayrılmıştır.
+- [backend/](backend/) yerel Supabase yapılandırmasını ve Mailpit testini içerir.
   Başlangıç ekranını çalıştırmak için backend gerekmez.
+
+## Yerel Supabase ve Mailpit
+
+Node.js 24 LTS, npm 11 ve Linux konteynerleri çalıştıran Docker Desktop gerekir.
+Docker'ı başlatın. Depo kökünde çalıştırın.
+
+```sh
+cd backend
+npm ci --ignore-scripts
+npm start
+npm test
+```
+
+İlk açılışta CLI Docker imajlarını indirir ve PostgreSQL 17 veritabanını
+hazırlar. Uygulama tabloları henüz yoktur. Bulut hesabı ve harici SMTP gerekmez.
+Test, her çalıştırmada yerel bir deneme hesabı oluşturur. Kayıt ve giriş
+kodlarını [Mailpit](http://127.0.0.1:54324) üzerinden okuyup doğrular.
+Her iki iletide de bağlantı olmadan altı haneli kod görünmelidir.
+
+### Mobil bağlantı
+
+`backend/` içinde hedefinize uygun komutlardan birini çalıştırın.
+
+```sh
+npm run mobile:env -- --android
+npm run mobile:env
+```
+
+İlk komut Android Studio emülatörü için `http://10.0.2.2:54321`, ikincisi
+iOS Simulator için `http://127.0.0.1:54321` kullanır. Komut, yerel hizmet
+adresini ve yayımlanabilir anahtarı `frontend/.env.local` dosyasına yazar.
+Mevcut dosyayı değiştirmez. Hedef değiştirirken `EXPO_PUBLIC_SUPABASE_URL`
+değerini elle güncelleyin. [Örnek dosya](frontend/.env.example) iki alanı gösterir.
+Expo bu alanları uygulama paketine ekler. Gizli anahtarları veya tüm CLI
+çıktısını kopyalamayın. Yerel servisleri güvenilir bir ağda çalıştırın.
+Giriş ekranı henüz yoktur. E-posta akışını backend testiyle kontrol edin.
+
+Servisleri verileri koruyarak durdurmak için `backend/` içinde `npm stop`
+çalıştırın. Yapılandırma veya şablon değişince durdurup `npm start` ile açın.
 
 ## Mobil uygulamayı çalıştırma
 
