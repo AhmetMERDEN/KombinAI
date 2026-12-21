@@ -27,25 +27,30 @@ test('Mailpit kayıt ve giriş için bağlantısız, geçerli kod teslim eder', 
   const key = localPublishableKey();
   const email = `otp-${crypto.randomUUID()}@example.com`;
 
-  async function auth(path, body) {
+  async function auth(path, body, expectedStatus = 200) {
     const response = await fetch(`http://127.0.0.1:54321/auth/v1/${path}`, {
       method: 'POST',
       headers: { apikey: key, 'Content-Type': 'application/json' },
       body: JSON.stringify({ email, ...body }),
     });
-    assert.ok(response.ok, `${path} HTTP ${response.status}`);
+    assert.equal(response.status, expectedStatus, `${path} HTTP ${response.status}`);
     return response.json();
   }
 
-  async function verifyCode(subject, createUser) {
-    await auth('otp', { create_user: createUser });
+  async function verifyCode(subject) {
+    await auth('otp', { create_user: true });
     const token = await readCode(email, subject);
+    const wrongToken = token === '000000' ? '111111' : '000000';
+    const rejected = await auth('verify', { type: 'email', token: wrongToken }, 403);
+    assert.equal(rejected.error_code, 'otp_expired');
+    assert.equal(rejected.access_token, undefined);
     const session = await auth('verify', { type: 'email', token });
     assert.equal(session.user.email, email);
+    assert.ok(session.access_token && session.expires_in > 0);
     return session.user.id;
   }
 
-  const userId = await verifyCode('KombinAI doğrulama kodun', true);
+  const userId = await verifyCode('KombinAI doğrulama kodun');
   await wait(1100); // Yerel Auth aynı adrese saniyede bir kod gönderir.
-  assert.equal(await verifyCode('KombinAI giriş kodun', false), userId);
+  assert.equal(await verifyCode('KombinAI giriş kodun'), userId);
 });

@@ -7,10 +7,11 @@ React 19.3.0 ve TypeScript kullanır.
 
 - [frontend/](frontend/) Expo mobil uygulamasını, testlerini ve
   [arayüz tasarımını](frontend/FRONTEND-TASARIMI.md) içerir.
-  `index.ts` uygulamayı Expo'ya kaydeder. `App.tsx` başlangıç ekranını,
+  `index.ts` uygulamayı Expo'ya kaydeder. `App.tsx` giriş ekranlarını ve oturum
+  kontrolünü, `auth.ts` kod isteklerini, `supabaseConfig.ts` bağlantı ayarlarını,
   `app.json` Android ve iOS ayarlarını tanımlar.
 - [backend/](backend/) yerel Supabase yapılandırmasını ve Mailpit testini içerir.
-  Başlangıç ekranını çalıştırmak için backend gerekmez.
+  Giriş ekranı çevrimdışı açılır. Kod göndermek ve doğrulamak için backend gerekir.
 
 ## Yerel Supabase ve Mailpit
 
@@ -46,7 +47,13 @@ Mevcut dosyayı değiştirmez. Hedef değiştirirken `EXPO_PUBLIC_SUPABASE_URL`
 değerini elle güncelleyin. [Örnek dosya](frontend/.env.example) iki alanı gösterir.
 Expo bu alanları uygulama paketine ekler. Gizli anahtarları veya tüm CLI
 çıktısını kopyalamayın. Yerel servisleri güvenilir bir ağda çalıştırın.
-Giriş ekranı henüz yoktur. E-posta akışını backend testiyle kontrol edin.
+Uygulamada bir deneme adresi girip **Kod gönder** düğmesine dokunun.
+[Mailpit](http://127.0.0.1:54324) içindeki son altı haneli kodu 10 dakika
+içinde girip **Doğrula** düğmesine dokunun. Yanlış veya süresi dolmuş kod
+dolabı açmaz. **Yeni kod iste** ile tekrar deneyin.
+İlk doğrulama ve sonraki girişler aynı akışı kullanır. Başarılı doğrulama
+boş **Dolabım** ekranını açar. Oturum yalnızca bellekte tutulur.
+Uygulama yeniden başlatıldığında veya oturum süresi dolduğunda yeniden giriş gerekir.
 
 Servisleri verileri koruyarak durdurmak için `backend/` içinde `npm stop`
 çalıştırın. Yapılandırma veya şablon değişince durdurup `npm start` ile açın.
