@@ -4,6 +4,9 @@
     "start": "supabase start",
     "stop": "supabase stop",
     "mobile:env": "node scripts/mobile-env.mjs",
+    "db:migrate": "supabase migration up",
+    "db:lint": "supabase db lint --schema public --fail-on warning",
+    "test:db": "supabase test db",
     "test": "node --test tests/*.test.mjs"
   },
   "devDependencies": {

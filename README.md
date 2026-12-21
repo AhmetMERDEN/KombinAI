@@ -11,7 +11,8 @@ React 19.3.0 ve TypeScript kullanır.
   kontrolünü, `session.ts` güvenli saklamayı ve hesaba özel önbellekleri,
   `auth.ts` kod isteklerini, `supabaseConfig.ts` bağlantı ayarlarını,
   `app.json` Android ve iOS ayarlarını tanımlar.
-- [backend/](backend/) yerel Supabase yapılandırmasını ve Mailpit testini içerir.
+- [backend/](backend/) yerel Supabase yapılandırmasını, dolap ve favori tablolarını,
+  ortak parça sözleşmesini, SQL ve Mailpit testlerini içerir.
   Giriş ekranı çevrimdışı açılır. Kod göndermek ve doğrulamak için backend gerekir.
 
 ## Yerel Supabase ve Mailpit
@@ -23,12 +24,17 @@ Docker'ı başlatın. Depo kökünde çalıştırın.
 cd backend
 npm ci --ignore-scripts
 npm start
+npm run db:migrate
+npm run db:lint
+npm run test:db
 npm test
 ```
 
 İlk açılışta CLI Docker imajlarını indirir ve PostgreSQL 17 veritabanını
-hazırlar. Uygulama tabloları henüz yoktur. Bulut hesabı ve harici SMTP gerekmez.
-Test, her çalıştırmada yerel bir deneme hesabı oluşturur. Kayıt ve giriş
+hazırlar. `db:migrate` bekleyen migration'ları mevcut yerel verileri koruyarak uygular.
+`test:db` hesaplar arası erişimi, parça ilişkilerini ve dolap sürümünü sınar.
+Bulut hesabı ve harici SMTP gerekmez.
+`npm test` her çalıştırmada yerel bir deneme hesabı oluşturur. Kayıt ve giriş
 kodlarını [Mailpit](http://127.0.0.1:54324) üzerinden okuyup doğrular.
 Her iki iletide de bağlantı olmadan altı haneli kod görünmelidir.
 
