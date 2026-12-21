@@ -31,3 +31,25 @@ parçalarına bağlanamaz. Bir parçayı silmeden önce ilgili favoriler kaldır
 
 Eklenen, güncellenen veya silinen her parça kendi hesabının `wardrobe_version`
 sayacını bir artırır. Favori değişiklikleri sayacı etkilemez.
+
+## Özel fotoğraflar
+
+`npm run db:migrate` özel `wardrobe-photos` alanını oluşturur. Alan yalnızca
+`image/jpeg` türünde, en fazla 5 MiB dosya kabul eder.
+
+1. Sunucu, doğruladığı hesap kimliğiyle `photo_drafts` veya `garments` satırını
+   ekler. `photo_path` göndermeden `RETURNING photo_path` ile yolu alır.
+   Veritabanı `<hesap UUID>/<rastgele UUID>.jpg` yolunu üretir. Taslaktan
+   oluşturulan parça aynı hesaptaki taslağın yolunu korur.
+2. Yetkili sunucu dosyayı bu yola Storage API ile yükler. Mobil uygulama
+   [oturumla indirme](https://supabase.com/docs/guides/storage/serving/downloads#private-buckets)
+   için yayımlanabilir anahtar ve kullanıcının erişim belirtecini gönderir.
+3. Satır politikası aktif hesap, klasör ve dosya yolunu denetler. Dosya
+   bir parçaya veya süresi dolmamış taslağa bağlı olmalıdır.
+   [İşlem filtresi](https://supabase.com/docs/guides/storage/security/permissions)
+   yalnızca indirmeye izin verir. İstemci dosya listeleyemez, değiştiremez
+   veya imzalı bağlantı üretemez.
+
+`npm test` içindeki `tests/photos.test.mjs`, yerel CLI'dan aldığı sunucu
+anahtarıyla geçici hesaplar ve örnek dosyalar oluşturur. Test sonunda önce
+dosyaları, ardından bu hesapları kaldırır. Anahtar mobil ortama yazılmaz.
