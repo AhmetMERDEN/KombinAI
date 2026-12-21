@@ -1,0 +1,206 @@
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { PermissionStatus } from 'expo';
+import * as picker from 'expo-image-picker';
+import * as storage from 'expo-secure-store';
+import { Platform } from 'react-native';
+
+import { Account } from '../../../session';
+import { WardrobeScreen } from '../WardrobeScreen';
+import { getWardrobe } from '../wardrobeRepository';
+
+jest.mock('expo-image-picker', () => ({
+  getPendingResultAsync: jest.fn(),
+  getCameraPermissionsAsync: jest.fn(),
+  requestCameraPermissionsAsync: jest.fn(),
+  launchCameraAsync: jest.fn(),
+  launchImageLibraryAsync: jest.fn(),
+}));
+jest.mock('expo-secure-store', () => ({ getItemAsync: jest.fn(), setItemAsync: jest.fn(), deleteItemAsync: jest.fn() }));
+const mockDelete = jest.fn();
+jest.mock('expo-file-system', () => ({
+  Paths: { cache: { uri: 'file:///cache/' } },
+  File: function (uri: string) { return { delete: () => mockDelete(uri) }; },
+}));
+jest.mock('../wardrobeRepository', () => ({ getWardrobe: jest.fn() }));
+
+const camera = jest.mocked(picker.launchCameraAsync);
+const gallery = jest.mocked(picker.launchImageLibraryAsync);
+const permission = jest.mocked(picker.getCameraPermissionsAsync);
+const requestPermission = jest.mocked(picker.requestCameraPermissionsAsync);
+const granted = { granted: true, canAskAgain: true, expires: 'never', status: PermissionStatus.GRANTED } as const;
+const denied = { ...granted, granted: false, status: PermissionStatus.DENIED };
+const canceled = { canceled: true, assets: null } as const;
+const photo = (uri: string): picker.ImagePickerResult => ({
+  canceled: false, assets: [{ uri, type: 'image', width: 800, height: 600 }],
+});
+const press = (name: string) => fireEvent.press(screen.getByRole('button', { name }));
+const preview = 'Seçilen fotoğraf';
+const first = 'file:///cache/ImagePicker/11111111-1111-4111-8111-111111111111.jpg';
+const second = 'file:///cache/ImagePicker/22222222-2222-4222-8222-222222222222.jpg';
+const originalFetch = globalThis.fetch;
+
+beforeEach(() => {
+  jest.resetAllMocks();
+  jest.replaceProperty(Platform, 'OS', 'android');
+  jest.mocked(picker.getPendingResultAsync).mockResolvedValue(null);
+  globalThis.fetch = jest.fn();
+  const values = new Map<string, string>();
+  jest.mocked(storage.getItemAsync).mockImplementation(async key => values.get(key) ?? null);
+  jest.mocked(storage.setItemAsync).mockImplementation(async (key, value) => { values.set(key, value); });
+  jest.mocked(storage.deleteItemAsync).mockImplementation(async key => { values.delete(key); });
+  permission.mockResolvedValue(granted);
+  jest.mocked(getWardrobe).mockResolvedValue({ version: '1', garments: [{
+    id: '1', name: 'Gömlek', category: 'top', color: 'white', subtype: 'shirt',
+    photoPath: 'shirt.jpg', updatedAt: '2026-12-21T10:00:00Z',
+  }] });
+});
+
+afterEach(() => {
+  jest.restoreAllMocks();
+  globalThis.fetch = originalFetch;
+});
+
+async function open(userId = 'a') {
+  const account = new Account({ userId, accessToken: 'test', expiresAt: Date.now() + 60000 });
+  jest.spyOn(account, 'loadPhoto').mockResolvedValue();
+  await render(<WardrobeScreen account={account} onLogout={jest.fn()} />);
+  await press('Parça ekle');
+  return account;
+}
+
+test('ilk kullanım açıklamasını yalnızca ilgili hesap kapatır', async () => {
+  jest.mocked(getWardrobe).mockResolvedValue({ version: '0', garments: [] });
+  await open();
+  expect(screen.getByText(/yapay zekâ/i)).toHaveTextContent(/saklanır/);
+  await press('Anladım');
+  await press('Vazgeç');
+  await press('Parça ekle');
+  expect(screen.queryByText(/yapay zekâ/i)).toBeNull();
+  await screen.unmount();
+  await open('b');
+  expect(screen.getByText(/yapay zekâ/i)).toBeOnTheScreen();
+});
+
+test('galeriden tek fotoğrafı yerel gösterir, vazgeçince seçimi siler ve dolabı korur', async () => {
+  gallery.mockResolvedValueOnce(photo(first));
+  await open();
+  await press('Galeriden seç');
+  expect(gallery).toHaveBeenCalledWith(expect.objectContaining({ mediaTypes: ['images'], allowsMultipleSelection: false }));
+  expect(permission).not.toHaveBeenCalled();
+  expect(requestPermission).not.toHaveBeenCalled();
+  expect(screen.getByLabelText(preview)).toHaveProp('source', { uri: first });
+  await press('Vazgeç');
+  expect(mockDelete).toHaveBeenCalledWith(first);
+  expect(screen.getByText('Gömlek')).toBeOnTheScreen();
+  await press('Parça ekle');
+  expect(screen.queryByLabelText(preview)).toBeNull();
+  expect(getWardrobe).toHaveBeenCalledTimes(1);
+  expect(globalThis.fetch).not.toHaveBeenCalled();
+});
+
+test('ilk seçimi iptal edince önizleme açmaz', async () => {
+  gallery.mockResolvedValueOnce(canceled);
+  await open();
+  await press('Galeriden seç');
+  expect(screen.queryByLabelText(preview)).toBeNull();
+  expect(screen.queryByRole('alert')).toBeNull();
+  await press('Vazgeç');
+  expect(screen.getByText('Gömlek')).toBeOnTheScreen();
+});
+
+test('izin alır, yeniden çekimi iptal edince ilk fotoğrafı korur, yeni çekimde değiştirir', async () => {
+  permission.mockResolvedValueOnce(denied);
+  requestPermission.mockResolvedValueOnce(granted);
+  camera.mockResolvedValueOnce(photo(first)).mockResolvedValueOnce(canceled).mockResolvedValueOnce(photo(second));
+  await open();
+  await press('Fotoğraf çek');
+  expect(camera).toHaveBeenCalledWith(expect.objectContaining({ mediaTypes: ['images'] }));
+  expect(screen.getByLabelText(preview)).toHaveProp('source', { uri: first });
+  await press('Yeniden çek');
+  expect(screen.getByLabelText(preview)).toHaveProp('source', { uri: first });
+  expect(mockDelete).not.toHaveBeenCalled();
+  await press('Yeniden çek');
+  expect(screen.getByLabelText(preview)).toHaveProp('source', { uri: second });
+  expect(mockDelete).toHaveBeenCalledWith(first);
+  expect(requestPermission).toHaveBeenCalledTimes(1);
+});
+
+test.each([true, false])('izin reddinde dolap değişmez, galeri açık kalır (canAskAgain=%s)', async canAskAgain => {
+  permission.mockResolvedValueOnce({ ...denied, canAskAgain });
+  requestPermission.mockResolvedValueOnce(denied);
+  gallery.mockResolvedValueOnce(photo(first));
+  await open();
+  await press('Fotoğraf çek');
+  expect(camera).not.toHaveBeenCalled();
+  expect(requestPermission).toHaveBeenCalledTimes(canAskAgain ? 1 : 0);
+  expect(screen.getByRole('alert')).toHaveTextContent(canAskAgain ? /kamera izni/ : /ayarlar/i);
+  await press('Galeriden seç');
+  expect(screen.getByLabelText(preview)).toHaveProp('source', { uri: first });
+  await press('Vazgeç');
+  expect(screen.getByText('Gömlek')).toBeOnTheScreen();
+  expect(globalThis.fetch).not.toHaveBeenCalled();
+});
+
+test('uzak adresi açmaz ve seçici hatasından sonra tekrar seçime izin verir', async () => {
+  gallery.mockResolvedValueOnce(photo('https://example.com/image.jpg'))
+    .mockRejectedValueOnce(new Error('private')).mockResolvedValueOnce(photo(second));
+  await open();
+  await press('Galeriden seç');
+  expect(screen.queryByLabelText(preview)).toBeNull();
+  expect(screen.getByRole('alert')).toBeOnTheScreen();
+  await press('Galeriden seç');
+  expect(screen.getByRole('alert')).not.toHaveTextContent('private');
+  await press('Galeriden seç');
+  expect(screen.getByLabelText(preview)).toHaveProp('source', { uri: second });
+});
+
+test('eski Android sürümlerinde çekim sırasında reddedilen ek izin için galeri önerir', async () => {
+  camera.mockRejectedValueOnce(Object.assign(new Error(), { code: 'ERR_USER_REJECTED_PERMISSIONS' }));
+  await open();
+  await press('Fotoğraf çek');
+  expect(screen.getByRole('alert')).toHaveTextContent(/ayarlarından.*galeriden/);
+  expect(screen.queryByLabelText(preview)).toBeNull();
+});
+
+test('oturum kapanınca geciken fotoğrafı göstermez', async () => {
+  let finish!: () => void;
+  gallery.mockReturnValueOnce(new Promise(resolve => { finish = () => resolve(photo(first)); }));
+  const account = await open();
+  await press('Galeriden seç');
+  expect(screen.getByRole('button', { name: 'Fotoğraf çek' })).toBeDisabled();
+  account.close();
+  await act(async () => finish());
+  expect(screen.queryByLabelText(preview)).toBeNull();
+  expect(mockDelete).toHaveBeenCalledWith(first);
+});
+
+test.each(['content://media/photo/1', 'file:///cache/other.jpg', 'file:///cache/ImagePicker/../other.jpg'])(
+  'seçici önbelleği dışındaki fotoğrafı silmez (%s)', async uri => {
+    gallery.mockResolvedValueOnce(photo(uri));
+    await open();
+    await press('Galeriden seç');
+    await press('Vazgeç');
+    expect(mockDelete).not.toHaveBeenCalled();
+  },
+);
+
+test.each(['aynı oturum', 'başka hesap', 'yeni oturum'])('Android bekleyen seçimi oturumla eşleştirir (%s)', async mode => {
+  gallery.mockReturnValueOnce(new Promise(() => {}));
+  const account = await open();
+  await press('Galeriden seç');
+  await screen.unmount();
+  jest.mocked(picker.getPendingResultAsync).mockResolvedValueOnce(photo(first));
+  const session = { ...account.session };
+  if (mode === 'başka hesap') session.userId = 'b';
+  if (mode === 'yeni oturum') session.expiresAt += 10000;
+  const restored = new Account(session);
+  jest.spyOn(restored, 'loadPhoto').mockResolvedValue();
+  await render(<WardrobeScreen account={restored} onLogout={jest.fn()} />);
+  if (mode === 'aynı oturum') {
+    expect(screen.getByLabelText(preview)).toHaveProp('source', { uri: first });
+    await screen.unmount();
+  } else {
+    expect(screen.queryByLabelText(preview)).toBeNull();
+  }
+  expect(mockDelete).toHaveBeenCalledWith(first);
+});

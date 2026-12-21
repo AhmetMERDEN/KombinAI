@@ -9,6 +9,16 @@
     ],
     "userInterfaceStyle": "light",
     "backgroundColor": "#F7F5EF",
+    "plugins": [
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "KombinAI, kıyafetinin fotoğrafını çekmek için kamerayı kullanır.",
+          "photosPermission": "KombinAI, dolabın için seçtiğin fotoğrafı kullanır.",
+          "microphonePermission": false
+        }
+      ]
+    ],
     "android": {
       "package": "com.ahmetmerden.kombinai"
     },

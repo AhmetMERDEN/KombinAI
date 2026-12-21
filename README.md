@@ -10,7 +10,7 @@ React 19.3.0 ve TypeScript kullanır.
   `index.ts` uygulamayı Expo'ya kaydeder. `App.tsx` giriş ekranlarını ve oturum
   kontrolünü, `session.ts` güvenli saklamayı ve hesaba özel önbellekleri,
   `photos.ts` oturumla fotoğraf indirmeyi, `auth.ts` kod isteklerini,
-  [src/wardrobe/](frontend/src/wardrobe/) dolap listesini, düzenleme formunu ve Supabase sorgularını,
+  [src/wardrobe/](frontend/src/wardrobe/) dolap listesini, fotoğraf seçimini, düzenleme formunu ve Supabase sorgularını,
   `supabaseConfig.ts` bağlantı ayarlarını,
   `app.json` Android ve iOS ayarlarını tanımlar.
   `metro.config.js` ortak etiket tanımlarını `backend/supabase/functions/_shared/` dizininden yükler.
@@ -81,8 +81,8 @@ Parça veya taslak fotoğrafını `account.loadPhoto(photoPath, show)` ile indir
 
 ### Dolabı görüntüleme ve düzenleme
 
-**Dolabım** yalnızca aktif hesabın kayıtlı parçalarını gösterir. Parça ekleme
-akışı henüz yok. Mevcut parçaları kategoriye göre filtreleyin veya listeyi
+**Dolabım** yalnızca aktif hesabın kayıtlı parçalarını gösterir.
+Mevcut parçaları kategoriye göre filtreleyin veya listeyi
 aşağı çekerek yenileyin. Bir karta dokunup adı, kategoriyi, rengi veya türü
 düzenleyin. Kategoriyi değiştirdiğinizde tür **Bilinmiyor** olur.
 **Vazgeç** değişiklikleri atar. **Kaydet** etiketleri günceller ve dolabı
@@ -92,6 +92,23 @@ eski form güncel kaydı ezmez. **Değişiklikleri bırak ve yenile** ile son ka
 Kaydı doğrulamak için uygulamayı kapatıp açın, ardından çıkış yapıp aynı
 hesapla tekrar girin. Güncel etiketler ve fotoğraf görünmelidir. Farklı
 hesapla giriş yaptığınızda önceki hesabın parçaları görünmemelidir.
+
+### Fotoğraf çekme ve seçme
+
+**Dolabım** ekranında **Parça ekle** ile [fotoğraf ekranını](frontend/src/wardrobe/PhotoIntakeScreen.tsx)
+açın. İlk kullanımda analiz ve saklama açıklaması görünür. **Anladım** seçimi
+cihazda hesap başına tutulur. Bu sürüm yalnızca yerel önizleme sunar.
+Fotoğraf sunucuya gönderilmez, analiz edilmez ve dolaba eklenmez.
+
+Android'de [Expo ImagePicker](https://docs.expo.dev/versions/v58.0.0/sdk/imagepicker/)
+akışını doğrulamak için **Fotoğraf çek** ile kamera iznini reddedin.
+**Galeriden seç** ile tek fotoğraf seçip önizlemeyi kontrol edin.
+Kamera izni verildiğinde **Yeniden çek** ile yeni bir fotoğraf çekin.
+Yeni çekimi iptal ederseniz önceki önizleme kalır. **Vazgeç** veya Android
+geri tuşu önizlemeyi kapatır. Dolaptaki parçalar ve etkin filtre değişmemelidir.
+
+[Android'de ilk kullanım](frontend/screenshots/issue-8-intake.png) ·
+[Emülatör kamerası ile önizleme](frontend/screenshots/issue-8-preview.png)
 
 Servisleri verileri koruyarak durdurmak için `backend/` içinde `npm stop`
 çalıştırın. Yapılandırma veya şablon değişince durdurup `npm start` ile açın.
@@ -128,5 +145,5 @@ npm test
 
 Ekran testleri `frontend/__tests__/` altında jest-expo ve React Native
 Testing Library ile çalışır. Yeni testleri `Bilesen.test.tsx` biçiminde adlandırın.
-Dolap sorgularının testleri `frontend/src/wardrobe/__tests__/` altında
-`*.test.ts` biçimindedir. `npm test` iki dizini de çalıştırır.
+Dolap sorgularının ve fotoğraf ekranının testleri `frontend/src/wardrobe/__tests__/`
+altında `*.test.ts` ve `*.test.tsx` biçimindedir. `npm test` iki dizini de çalıştırır.
