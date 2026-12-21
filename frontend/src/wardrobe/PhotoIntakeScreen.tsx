@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import type { Account } from '../../session';
-import { pickPhoto, releasePhoto } from './photoPicker';
+import { pickPhoto } from './photoPicker';
 
 const failed = 'Fotoğraf açılamadı. Tekrar çek veya başka bir fotoğraf seç.';
 
@@ -33,23 +33,21 @@ function PhotoNotice({ userId }: { userId: string }) {
   );
 }
 
-export function PhotoIntakeScreen({ account, initialUri, onCancel }: {
-  account: Account; initialUri?: string; onCancel: () => void;
+export function PhotoIntakeScreen({ account, initialUri, initialFailure, onCancel }: {
+  account: Account; initialUri?: string; initialFailure?: boolean; onCancel: () => void;
 }) {
   const [uri, setUri] = useState(initialUri);
   const active = useRef(true);
-  const [error, setError] = useState<string>();
+  const [error, setError] = useState<string | undefined>(initialFailure ? failed : undefined);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     active.current = true;
     return () => { active.current = false; };
   }, []);
-  useEffect(() => () => releasePhoto(uri), [uri]);
 
   function show(next: string) {
     if (active.current) setUri(next);
-    else releasePhoto(next);
   }
 
   async function pick(source: 'camera' | 'gallery') {

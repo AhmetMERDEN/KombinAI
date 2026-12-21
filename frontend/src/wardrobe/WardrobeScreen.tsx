@@ -8,7 +8,7 @@ import { categories, type Category, type Garment, type WardrobeSnapshot } from '
 import type { Account } from '../../session';
 import { categoryNames, colorNames, GarmentEditor } from './GarmentEditor';
 import { PhotoIntakeScreen } from './PhotoIntakeScreen';
-import { pickPhoto, releasePhoto } from './photoPicker';
+import { pickPhoto } from './photoPicker';
 import { getWardrobe } from './wardrobeRepository';
 
 type Selection = { item: Garment; uri?: string };
@@ -54,7 +54,7 @@ export function WardrobeScreen({ account, onLogout }: { account: Account; onLogo
   const [attempt, setAttempt] = useState(0);
   const [filter, setFilter] = useState<Category | null>(null);
   const [selected, setSelected] = useState<Selection>();
-  const [intake, setIntake] = useState<{ uri?: string }>();
+  const [intake, setIntake] = useState<{ uri?: string; failed?: boolean }>();
   const modalOpen = !!intake || !!selected;
   const { width } = useWindowDimensions();
   const columns = width >= 768 ? 4 : 2;
@@ -64,10 +64,10 @@ export function WardrobeScreen({ account, onLogout }: { account: Account; onLogo
   useEffect(() => {
     let active = true;
     void pickPhoto(account, 'pending', uri => {
-      if (active) setIntake({ uri });
-      else releasePhoto(uri);
+      if (active) setIntake(current => current ?? { uri });
     }).catch(() => {
       // A recovery failure must not block access to the wardrobe.
+      if (active) setIntake(current => current ?? { failed: true });
     });
     return () => { active = false; };
   }, [account]);
@@ -153,7 +153,8 @@ export function WardrobeScreen({ account, onLogout }: { account: Account; onLogo
         />
       </View>
       {selected && <GarmentEditor {...selected} account={account} onCancel={() => setSelected(undefined)} onSaved={reload} />}
-      {intake && <PhotoIntakeScreen account={account} initialUri={intake.uri} onCancel={() => setIntake(undefined)} />}
+      {intake && <PhotoIntakeScreen account={account} initialUri={intake.uri} initialFailure={intake.failed}
+        onCancel={() => setIntake(undefined)} />}
     </View>
   );
 }
