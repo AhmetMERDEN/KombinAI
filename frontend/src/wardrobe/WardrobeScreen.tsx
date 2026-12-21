@@ -7,6 +7,8 @@ import {
 import { categories, type Category, type Garment, type WardrobeSnapshot } from '../../../backend/supabase/functions/_shared/domain';
 import type { Account } from '../../session';
 import { categoryNames, colorNames, GarmentEditor } from './GarmentEditor';
+import { PhotoIntakeScreen } from './PhotoIntakeScreen';
+import { pickPhoto, releasePhoto } from './photoPicker';
 import { getWardrobe } from './wardrobeRepository';
 
 type Selection = { item: Garment; uri?: string };
@@ -52,10 +54,23 @@ export function WardrobeScreen({ account, onLogout }: { account: Account; onLogo
   const [attempt, setAttempt] = useState(0);
   const [filter, setFilter] = useState<Category | null>(null);
   const [selected, setSelected] = useState<Selection>();
+  const [intake, setIntake] = useState<{ uri?: string }>();
+  const modalOpen = !!intake || !!selected;
   const { width } = useWindowDimensions();
   const columns = width >= 768 ? 4 : 2;
   const contentWidth = Math.min(width, 1000) - 32;
   const cardWidth = (contentWidth - (columns - 1) * 12) / columns;
+
+  useEffect(() => {
+    let active = true;
+    void pickPhoto(account, 'pending', uri => {
+      if (active) setIntake({ uri });
+      else releasePhoto(uri);
+    }).catch(() => {
+      // A recovery failure must not block access to the wardrobe.
+    });
+    return () => { active = false; };
+  }, [account]);
 
   useEffect(() => {
     let active = true;
@@ -81,8 +96,8 @@ export function WardrobeScreen({ account, onLogout }: { account: Account; onLogo
 
   return (
     <View style={styles.page}>
-      <View style={styles.content} accessibilityElementsHidden={!!selected}
-        importantForAccessibility={selected ? 'no-hide-descendants' : 'auto'}>
+      <View style={styles.content} accessibilityElementsHidden={modalOpen}
+        importantForAccessibility={modalOpen ? 'no-hide-descendants' : 'auto'}>
         <View style={styles.row}>
           <Text style={styles.brand}>KombinAI</Text>
           <Pressable accessibilityRole="button" onPress={onLogout} style={styles.link}>
@@ -90,8 +105,15 @@ export function WardrobeScreen({ account, onLogout }: { account: Account; onLogo
           </Pressable>
         </View>
         <View style={styles.row}>
-          <Text accessibilityRole="header" style={styles.title}>Dolabım</Text>
-          {snapshot && <Text style={styles.caption}>{items.length} parça</Text>}
+          <View>
+            <Text accessibilityRole="header" style={styles.title}>Dolabım</Text>
+            {snapshot && <Text style={styles.caption}>{items.length} parça</Text>}
+          </View>
+          {snapshot && (
+            <Pressable accessibilityRole="button" style={[styles.chip, styles.active]} onPress={() => setIntake({})}>
+              <Text style={[styles.label, styles.white]}>Parça ekle</Text>
+            </Pressable>
+          )}
         </View>
         {items.length > 0 && (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.filters}
@@ -131,6 +153,7 @@ export function WardrobeScreen({ account, onLogout }: { account: Account; onLogo
         />
       </View>
       {selected && <GarmentEditor {...selected} account={account} onCancel={() => setSelected(undefined)} onSaved={reload} />}
+      {intake && <PhotoIntakeScreen account={account} initialUri={intake.uri} onCancel={() => setIntake(undefined)} />}
     </View>
   );
 }
