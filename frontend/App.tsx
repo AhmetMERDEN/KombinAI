@@ -2,39 +2,99 @@ import { useEffect, useRef, useState } from 'react';
 import { AppState, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { type Session, submitOtp } from './auth';
+import { Account, clearSession, restoreSession, saveSession } from './session';
 
 export default function App() {
-  const [session, setSession] = useState<Session | null>(null);
+  const [account, setAccount] = useState<Account | null>(null);
+  const [status, setStatus] = useState<'loading' | 'ready' | 'clearing' | 'error'>('loading');
+  const current = useRef<Account | null>(null);
+
+  function open(session: Session) {
+    current.current = new Account(session);
+    setAccount(current.current);
+  }
 
   useEffect(() => {
-    if (!session) return;
-    const timer = setTimeout(() => setSession(null), session.expiresAt - Date.now());
+    let active = true;
+    restoreSession().then(session => {
+      if (!active) return;
+      if (session) open(session);
+      setStatus('ready');
+    }).catch(() => {
+      if (active) setStatus('error');
+    });
+    return () => {
+      active = false;
+      current.current?.close();
+      current.current = null;
+    };
+  }, []);
+
+  async function login(session: Session) {
+    try {
+      await saveSession(session);
+    } catch {
+      throw new Error('Oturum güvenle kaydedilemedi. Yeni kod iste.');
+    }
+    open(session);
+  }
+
+  async function logout(owner: Account | null) {
+    if (owner !== current.current) return;
+    owner?.close();
+    current.current = null;
+    setAccount(null);
+    setStatus('clearing');
+    try {
+      await clearSession();
+      setStatus('ready');
+    } catch {
+      setStatus('error');
+    }
+  }
+
+  useEffect(() => {
+    if (!account) return;
+    const { expiresAt } = account.session;
+    const timer = setTimeout(() => void logout(account), expiresAt - Date.now());
     const subscription = AppState.addEventListener('change', state => {
-      if (state === 'active' && Date.now() >= session.expiresAt) setSession(null);
+      if (state === 'active' && Date.now() >= expiresAt) void logout(account);
     });
     return () => {
       clearTimeout(timer);
       subscription.remove();
     };
-  }, [session]);
+  }, [account]);
 
   return (
     <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled"
       automaticallyAdjustKeyboardInsets>
       <View style={styles.content}>
         <Text style={styles.brand}>KombinAI</Text>
-        {session ? (
+        {status === 'error' ? (
+          <>
+            <Text accessibilityRole="alert" style={styles.error}>Oturum deposuna erişilemedi. Çıkışı tamamlamak için tekrar dene.</Text>
+            <Pressable accessibilityRole="button" style={styles.secondary} onPress={() => void logout(null)}>
+              <Text style={styles.label}>Tekrar dene</Text>
+            </Pressable>
+          </>
+        ) : status !== 'ready' ? (
+          <Text style={styles.description}>Lütfen bekle…</Text>
+        ) : account ? (
           <>
             <Text accessibilityRole="header" style={styles.title}>Dolabım</Text>
             <Text style={styles.description}>Dolabında henüz parça yok.</Text>
+            <Pressable accessibilityRole="button" style={styles.secondary} onPress={() => void logout(account)}>
+              <Text style={styles.label}>Çıkış yap</Text>
+            </Pressable>
           </>
-        ) : <Login onLogin={setSession} />}
+        ) : <Login onLogin={login} />}
       </View>
     </ScrollView>
   );
 }
 
-function Login({ onLogin }: { onLogin: (session: Session) => void }) {
+function Login({ onLogin }: { onLogin: (session: Session) => Promise<void> }) {
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
   const [sent, setSent] = useState(false);
@@ -61,7 +121,7 @@ function Login({ onLogin }: { onLogin: (session: Session) => void }) {
     try {
       const session = await submitOtp(address, verify ? code : undefined);
       if (session) {
-        onLogin(session);
+        await onLogin(session);
       } else {
         setEmail(address);
         setCode('');

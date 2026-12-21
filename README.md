@@ -8,7 +8,8 @@ React 19.3.0 ve TypeScript kullanır.
 - [frontend/](frontend/) Expo mobil uygulamasını, testlerini ve
   [arayüz tasarımını](frontend/FRONTEND-TASARIMI.md) içerir.
   `index.ts` uygulamayı Expo'ya kaydeder. `App.tsx` giriş ekranlarını ve oturum
-  kontrolünü, `auth.ts` kod isteklerini, `supabaseConfig.ts` bağlantı ayarlarını,
+  kontrolünü, `session.ts` güvenli saklamayı ve hesaba özel önbellekleri,
+  `auth.ts` kod isteklerini, `supabaseConfig.ts` bağlantı ayarlarını,
   `app.json` Android ve iOS ayarlarını tanımlar.
 - [backend/](backend/) yerel Supabase yapılandırmasını ve Mailpit testini içerir.
   Giriş ekranı çevrimdışı açılır. Kod göndermek ve doğrulamak için backend gerekir.
@@ -52,8 +53,16 @@ Uygulamada bir deneme adresi girip **Kod gönder** düğmesine dokunun.
 içinde girip **Doğrula** düğmesine dokunun. Yanlış veya süresi dolmuş kod
 dolabı açmaz. **Yeni kod iste** ile tekrar deneyin.
 İlk doğrulama ve sonraki girişler aynı akışı kullanır. Başarılı doğrulama
-boş **Dolabım** ekranını açar. Oturum yalnızca bellekte tutulur.
-Uygulama yeniden başlatıldığında veya oturum süresi dolduğunda yeniden giriş gerekir.
+boş **Dolabım** ekranını açar. Uygulama oturumu cihazda
+[Expo SecureStore](https://docs.expo.dev/versions/latest/sdk/securestore/) ile saklar.
+Erişim belirtecinin süresi dolduğunda yeniden kod gerekir.
+
+Oturumu sınamak için girişten sonra uygulamayı tamamen kapatıp yeniden açın.
+Süre dolmadıysa **Dolabım** görünmelidir. **Çıkış yap** düğmesine dokunun.
+Uygulamayı yeniden açtığınızda e-posta alanı boş olmalıdır.
+Çıkış cihazdaki oturumu ve bellekteki parça, fotoğraf, favori ve önerileri temizler.
+Hesaba bağlı verileri `Account.load` ile yükleyin. Kapanan oturumun geç gelen
+yanıtları önbelleğe yazılmaz ve ekranın güncelleme işlevine iletilmez.
 
 Servisleri verileri koruyarak durdurmak için `backend/` içinde `npm stop`
 çalıştırın. Yapılandırma veya şablon değişince durdurup `npm start` ile açın.
