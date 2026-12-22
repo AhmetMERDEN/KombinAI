@@ -10,7 +10,7 @@ import { GarmentCard, type Selection } from './GarmentCard';
 import { categoryNames, GarmentEditor } from './GarmentEditor';
 import { PhotoIntakeScreen } from './PhotoIntakeScreen';
 import { pickPhoto } from './photoPicker';
-import { getWardrobe } from './wardrobeRepository';
+import { getWardrobe, WardrobeUnavailable } from './wardrobeRepository';
 
 export function WardrobeScreen({ account, onLogout }: { account: Account; onLogout: () => void }) {
   const [snapshot, setSnapshot] = useState<WardrobeSnapshot>();
@@ -41,9 +41,14 @@ export function WardrobeScreen({ account, onLogout }: { account: Account; onLogo
     let active = true;
     void account.run(() => getWardrobe(account.session), data => {
       if (!active) return;
-      account.cache.items = data.garments;
+      account.cache.wardrobe = data;
       setSnapshot(data);
-    }).catch(() => { if (active) setFailed(true); });
+    }).catch(error => {
+      if (!active) return;
+      if (error instanceof WardrobeUnavailable) setSnapshot(account.cache.wardrobe);
+      else account.invalidateWardrobe();
+      setFailed(true);
+    });
     return () => { active = false; };
   }, [account, attempt]);
 
@@ -55,6 +60,11 @@ export function WardrobeScreen({ account, onLogout }: { account: Account; onLogo
     setFilter(null);
     setAttempt(value => value + 1);
   }, []);
+
+  const invalidate = useCallback(() => {
+    account.invalidateWardrobe();
+    reload();
+  }, [account, reload]);
 
   const items = snapshot?.garments ?? [];
   const visible = filter ? items.filter(item => item.category === filter) : items;
@@ -81,6 +91,9 @@ export function WardrobeScreen({ account, onLogout }: { account: Account; onLogo
             </Pressable>
           )}
         </View>
+        {failed && snapshot && (
+          <Text accessibilityLiveRegion="polite" style={styles.caption}>Son yüklenen dolap gösteriliyor. Yenilemek için aşağı çek.</Text>
+        )}
         {items.length > 0 && (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.filters}
             contentContainerStyle={styles.options}>
@@ -95,7 +108,7 @@ export function WardrobeScreen({ account, onLogout }: { account: Account; onLogo
             ))}
           </ScrollView>
         )}
-        <FlatList key={columns} numColumns={columns} data={visible} keyExtractor={item => item.id}
+        <FlatList testID="wardrobe-list" key={columns} numColumns={columns} data={visible} keyExtractor={item => item.id}
           initialNumToRender={3} windowSize={3} columnWrapperStyle={styles.options}
           contentContainerStyle={styles.list} refreshing={false} onRefresh={snapshot ? reload : undefined}
           renderItem={({ item }) => (
@@ -107,7 +120,7 @@ export function WardrobeScreen({ account, onLogout }: { account: Account; onLogo
             <View style={styles.empty}>
               {!snapshot && !failed && <ActivityIndicator size="large" color="#344E41" />}
               <Text style={styles.message} accessibilityLiveRegion="polite">
-                {failed ? 'Dolabın yüklenemedi.' : snapshot ? 'Dolabında henüz parça yok.' : 'Dolabın yükleniyor…'}
+                {snapshot ? 'Dolabında henüz parça yok.' : failed ? 'Dolabın yüklenemedi.' : 'Dolabın yükleniyor…'}
               </Text>
               {failed && (
                 <Pressable accessibilityRole="button" style={[styles.chip, styles.active]} onPress={reload}>
@@ -124,12 +137,12 @@ export function WardrobeScreen({ account, onLogout }: { account: Account; onLogo
         )}
       </View>
       {selected && <GarmentEditor {...selected} account={account} onCancel={() => setSelected(undefined)}
-        onSaved={reload} onSuggest={() => { setSelected(undefined); setOutfit({ anchorId: selected.item.id }); }} />}
+        onSaved={invalidate} onSuggest={() => { setSelected(undefined); setOutfit({ anchorId: selected.item.id }); }} />}
       {outfit && snapshot && <OutfitScreen account={account} snapshot={snapshot} anchorId={outfit.anchorId}
-        onClose={() => setOutfit(undefined)} onStale={reload}
+        onClose={() => setOutfit(undefined)} onStale={invalidate}
         onAdd={() => { setOutfit(undefined); setIntake({}); }} />}
       {intake && <PhotoIntakeScreen account={account} initialUri={intake.uri} initialFailure={intake.failed}
-        onCancel={() => setIntake(undefined)} onSaved={() => { setIntake(undefined); reload(); }} />}
+        onCancel={() => setIntake(undefined)} onSaved={() => { setIntake(undefined); invalidate(); }} />}
     </View>
   );
 }

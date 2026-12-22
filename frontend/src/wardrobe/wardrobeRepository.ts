@@ -7,6 +7,8 @@ import { key, url } from '../../supabaseConfig';
 
 const fields = 'id,name,category,color,subtype,photoPath:photo_path,updatedAt:updated_at';
 
+export class WardrobeUnavailable extends Error {}
+
 async function request(session: Session, query: string, labels?: GarmentLabels) {
   if (!url || !key || !session.accessToken || Date.now() >= session.expiresAt) throw new Error();
   const controller = new AbortController();
@@ -20,9 +22,15 @@ async function request(session: Session, query: string, labels?: GarmentLabels) 
       },
       body: JSON.stringify(labels),
       signal: controller.signal,
+    }).catch(() => {
+      throw new WardrobeUnavailable();
     });
+    if (response.status === 408 || response.status >= 500) throw new WardrobeUnavailable();
     if (!response.ok) throw new Error();
-    const rows = await response.json();
+    const rows = await response.json().catch(error => {
+      if (controller.signal.aborted || error instanceof TypeError) throw new WardrobeUnavailable();
+      throw error;
+    });
     if (!Array.isArray(rows) || rows.length !== 1) throw new Error();
     return rows[0];
   } finally {

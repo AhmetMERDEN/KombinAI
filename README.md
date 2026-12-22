@@ -126,8 +126,23 @@ parçası yoksa üst ve alt eklemek veya tek parça eklemek yeterlidir.
 
 [Sıralama isteği](backend/README.md#kombin-sıralama) dolap sürümünü ve bu adayları
 alır. Sunucu Gemini'ye yalnızca geçici kodları ve kayıtlı etiketleri gönderir.
-Model 8 saniyede yanıt vermezse istemciye `fallback` döner. Bu durumda
-**Tekrar dene** ile yeni bir istek gönderebilirsiniz.
+Model 8 saniyede yanıt vermezse sunucu `fallback` döndürür. Uygulama sıralama
+isteği için en fazla 15 saniye bekler.
+
+#### Temel öneri
+
+Bağlantı kesilirse, süre dolarsa, saatlik sınıra ulaşılırsa veya geçerli model
+sonucu gelmezse **Temel öneri** görünür. Uygulama aynı adayları cihazda sıralar.
+Bilinen renkleri karşılaştırır. Önce aynı rengi tekrarlayan kombinleri, ardından nötr
+renklerle en fazla bir canlı rengi birleştirenleri gösterir. Diğer adaylar da listede
+kalabilir. **Tekrar dene** aynı seçimle sunucudan yeniden sıralama ister.
+
+Çevrimdışı denemek için dolabı ve fotoğrafları yükleyin. Uygulamayı kapatmadan
+bağlantıyı kesin, listeyi aşağı çekin ve **Kombin öner** seçeneğine dokunun.
+Yenileme başarısız olduğunda uygulama o oturumda yüklenen son dolabı kullanır.
+Fotoğraflar için bellekte en son kullanılan 24 MiB tutulur. Fotoğraf yoksa
+parça adı görünür. Çıkışta veya uygulama süreci kapandığında bu veriler silinir.
+Dolap henüz yüklenmediyse bağlantıyı açıp **Tekrar dene** seçeneğine dokunun.
 
 ### Fotoğraf çekme ve seçme
 
@@ -207,4 +222,5 @@ Dolap sorgularının ve fotoğraf ekranının testleri `frontend/src/wardrobe/__
 altında `*.test.ts` ve `*.test.tsx` biçimindedir. Kombin testleri
 `frontend/src/outfits/__tests__/` altında `*.test.ts` ve `*.test.tsx` biçimindedir.
 `npm test` tümünü, `npm test -- buildCandidates.test.ts` aday üretimini,
-`npm test -- OutfitScreen.test.tsx` öneri akışını sınar.
+`npm test -- OutfitScreen.test.tsx` öneri ve yeniden deneme akışlarını,
+`npm test -- App.test.tsx` çevrimdışı yenilemeyi ve hesap ayrımını sınar.

@@ -1,7 +1,8 @@
 import * as storage from 'expo-secure-store';
 
+import type { WardrobeSnapshot } from '../backend/supabase/functions/_shared/domain';
 import type { Session } from './auth';
-import { downloadPhoto } from './photos';
+import { downloadPhoto, ownsPhoto } from './photos';
 
 const key = 'kombinai.session.v1';
 
@@ -33,26 +34,52 @@ export async function restoreSession(): Promise<Session | null> {
   return null;
 }
 
-type Collection = 'items' | 'photos' | 'favorites' | 'suggestions';
+type AccountCache = {
+  wardrobe: WardrobeSnapshot;
+  photos: Map<string, Uint8Array>;
+  favorites: readonly unknown[];
+  suggestions: readonly unknown[];
+};
+
+const photoBudget = 24 * 1024 * 1024;
 
 // Each login owns a distinct instance, even when the same user signs in again.
 export class Account {
   private closed = false;
-  readonly cache: Partial<Record<Collection, readonly unknown[]>> = {};
+  readonly cache: Partial<AccountCache> = {};
 
   constructor(readonly session: Session) {}
 
   close() {
     this.closed = true;
-    for (const name of Object.keys(this.cache) as Collection[]) delete this.cache[name];
+    this.cache.photos?.clear();
+    for (const name of Object.keys(this.cache) as (keyof AccountCache)[]) delete this.cache[name];
+  }
+
+  invalidateWardrobe() {
+    delete this.cache.wardrobe;
   }
 
   loadPhoto(path: string, show: (bytes: Uint8Array) => void) {
-    return this.load('photos', async () => [await downloadPhoto(this.session, path)],
-      ([bytes]) => show(bytes));
+    return this.run(async () => {
+      if (!ownsPhoto(this.session, path)) throw new Error('Fotoğraf indirilemedi.');
+      return this.cache.photos?.get(path) ?? downloadPhoto(this.session, path);
+    }, bytes => {
+      const photos = this.cache.photos ??= new Map<string, Uint8Array>();
+      photos.delete(path);
+      photos.set(path, bytes);
+      let size = 0;
+      for (const photo of photos.values()) size += photo.byteLength;
+      for (const [oldest, photo] of photos) {
+        if (size <= photoBudget) break;
+        photos.delete(oldest);
+        size -= photo.byteLength;
+      }
+      show(bytes);
+    });
   }
 
-  load<T>(name: Collection, request: () => Promise<T[]>, show?: (data: T[]) => void) {
+  load<K extends keyof AccountCache>(name: K, request: () => Promise<AccountCache[K]>, show?: (data: AccountCache[K]) => void) {
     return this.run(request, data => {
       this.cache[name] = data;
       show?.(data);
