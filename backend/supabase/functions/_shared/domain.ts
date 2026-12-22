@@ -58,3 +58,8 @@ export type WardrobeSnapshot = {
   version: string;
   garments: Garment[];
 };
+
+export type OutfitCandidate = {
+  code: string;
+  garmentIds: string[];
+};
