@@ -16,6 +16,7 @@ React 19.3.0 ve TypeScript kullanır.
   `app.json` Android ve iOS ayarlarını tanımlar.
   `metro.config.js` ortak etiket tanımlarını `backend/supabase/functions/_shared/` dizininden yükler.
 - [backend/](backend/) yerel Supabase yapılandırmasını, dolap ve favori tablolarını,
+  [kombin sıralama işlevini](backend/supabase/functions/rank-outfits/index.ts),
   [özel fotoğraf alanını](backend/README.md#özel-fotoğraflar), ortak parça
   sözleşmesini, SQL, Storage ve Mailpit testlerini içerir.
   Giriş ekranı çevrimdışı açılır. Kod göndermek ve doğrulamak için backend gerekir.
@@ -44,8 +45,8 @@ kodlarını [Mailpit](http://127.0.0.1:54324) üzerinden okuyup doğrular.
 Her iki iletide de bağlantı olmadan altı haneli kod görünmelidir.
 Storage testleri ayrıca geçici hesaplar ve örnek bir JPEG kullanır. Dosyanın
 sahibiyle indirilebildiğini, başka hesapla ve oturumsuz indirilemediğini sınar.
-Taslak testleri [photo-intake](backend/supabase/functions/photo-intake/index.ts)
-işlevini çağırır. Önceden başlatılmış yerel ortamda işlev görünmüyorsa
+Entegrasyon testleri [photo-intake](backend/supabase/functions/photo-intake/index.ts)
+ve `rank-outfits` işlevlerini çağırır. Önceden başlatılmış yerel ortamda işlev görünmüyorsa
 `backend/` içinde ayrı bir terminalde `npx supabase functions serve` çalıştırın.
 
 ### Mobil bağlantı
@@ -109,6 +110,10 @@ taşır. Seçilen parça her adayda bulunur. Parça artık dolapta yoksa hem
 `candidates` hem `missing` boş döner. Temel kurulamıyorsa `missing` eksik
 kategorileri bildirir. Örneğin tek gömlek için `bottom` gerekir. Hiç temel
 parçası yoksa üst ve alt eklemek veya tek parça eklemek yeterlidir.
+
+[Sıralama isteği](backend/README.md#kombin-sıralama) dolap sürümünü ve bu adayları
+alır. Sunucu Gemini'ye yalnızca geçici kodları ve kayıtlı etiketleri gönderir.
+Model 8 saniyede yanıt vermezse istemciye `fallback` döner.
 
 ### Fotoğraf çekme ve seçme
 

@@ -63,3 +63,9 @@ export type OutfitCandidate = {
   code: string;
   garmentIds: string[];
 };
+
+export type RankingRequest = { version: string; candidates: OutfitCandidate[] };
+export type RankedCandidate = { code: string; reason: string };
+export type OutfitRanking =
+  | { status: 'ready'; results: RankedCandidate[] }
+  | { status: 'fallback' | 'rate_limited' };
