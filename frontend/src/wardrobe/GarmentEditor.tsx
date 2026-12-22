@@ -79,8 +79,9 @@ export function GarmentFields({ labels, onChange, disabled }: {
   );
 }
 
-export function GarmentEditor({ account, item, uri, onCancel, onSaved }: {
+export function GarmentEditor({ account, item, uri, onCancel, onSaved, onSuggest }: {
   account: Account; item: Garment; uri?: string; onCancel: () => void; onSaved: () => void;
+  onSuggest: () => void;
 }) {
   const [labels, setLabels] = useState<GarmentLabels>(item);
   const { name, category, color, subtype } = labels;
@@ -108,6 +109,10 @@ export function GarmentEditor({ account, item, uri, onCancel, onSaved }: {
         <View style={styles.content}>
           <Text accessibilityRole="header" style={styles.title}>Parça ayrıntıları</Text>
           {uri && <Image source={{ uri }} resizeMode="contain" style={styles.image} accessibilityLabel={`${item.name} fotoğrafı`} />}
+          <Pressable accessibilityRole="button" disabled={busy || changed} onPress={onSuggest}
+            style={[styles.suggest, styles.active, (busy || changed) && styles.disabled]}>
+            <Text style={[styles.label, styles.white]}>Bu parçayla kombin öner</Text>
+          </Pressable>
           <GarmentFields labels={labels} onChange={setLabels} disabled={busy} />
           {failed && (
             <>
@@ -147,6 +152,7 @@ const styles = StyleSheet.create({
   options: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingVertical: 8 },
   option: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 12, borderRadius: 12, backgroundColor: '#EFF2EC' },
   actions: { flexDirection: 'row', gap: 12 },
+  suggest: { minHeight: 52, alignItems: 'center', justifyContent: 'center', borderRadius: 12 },
   button: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 52, borderRadius: 12,
     borderColor: '#344E41', borderWidth: 1, backgroundColor: '#FFFFFF' },
   active: { backgroundColor: '#344E41' },
