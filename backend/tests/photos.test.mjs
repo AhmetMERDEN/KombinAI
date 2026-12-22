@@ -72,7 +72,9 @@ test('taslak yüklemesi tekil, hesaba bağlı ve bırakılana kadar tekrar edile
     });
     const take = () => api('/rest/v1/rpc/take_photo_analysis', server, 'POST', { owner_id: owner.id });
     assert.deepEqual((await Promise.all([take(), take()])).sort(), [false, true]);
-    const limited = await send({ ...owner.headers, 'X-Photo-Analysis': 'openai' });
+    const legacy = await send({ ...owner.headers, 'X-Photo-Analysis': 'openai' });
+    assert.equal((await legacy.json()).status, 'uploaded');
+    const limited = await send({ ...owner.headers, 'X-Photo-Analysis': 'gemini' });
     assert.equal((await limited.json()).status, 'rate_limited');
     assert.deepEqual(await api('/rest/v1/garments?account_id=eq.' + owner.id, server), []);
     assert.equal((await send(owner.headers, undefined, 'discard')).status, 200);
@@ -87,6 +89,65 @@ test('taslak yüklemesi tekil, hesaba bağlı ve bırakılana kadar tekrar edile
     assert.equal((await save.json()).code, '23503');
     await api(`/rest/v1/accounts?id=eq.${other.id}`, server, 'PATCH', { status: 'deleting' });
     assert.equal((await send(other.headers, jpeg, 'analyze', crypto.randomUUID())).status, 404);
+  } finally {
+    await api(`${objects}/${bucket}`, server, 'DELETE', { prefixes: [draft.photo_path] });
+  }
+});
+
+test('yalnızca hazır taslak onaylanır, eşzamanlı onay ve tekrar tek fotoğraflı kayıt döndürür', async t => {
+  const owner = await createAccount(t);
+  const other = await createAccount(t);
+  const id = crypto.randomUUID();
+  const endpoint = action => `${base}/functions/v1/photo-intake?action=${action}&draftId=${id}`;
+  const confirm = (headers, labels) => fetch(endpoint('confirm'), {
+    method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' },
+    body: labels && JSON.stringify(labels),
+  });
+  const labels = { name: 'Kazak', category: 'top', color: 'unknown', subtype: null };
+  const uploaded = await fetch(endpoint('analyze'), {
+    method: 'POST', headers: { ...owner.headers, 'Content-Type': 'image/jpeg' }, body: jpeg,
+  });
+  assert.equal((await uploaded.json()).status, 'uploaded');
+  const [draft] = await api('/rest/v1/photo_drafts?id=eq.' + id, server);
+  const garments = '/rest/v1/garments?account_id=eq.' + owner.id;
+  try {
+    assert.equal((await confirm(client)).status, 401);
+    assert.equal((await confirm(owner.headers, labels)).status, 404);
+    assert.deepEqual(await api(garments, server), []);
+    await api('/rest/v1/rpc/record_photo_analysis', server, 'POST', {
+      owner_id: owner.id, draft_id: id, labels,
+    });
+    // Block real requests even if the cached result is accidentally ignored.
+    await api('/rest/v1/photo_analysis_limits', server, 'POST', {
+      account_id: owner.id, attempts: Array(20).fill(new Date().toISOString()),
+    });
+    const retry = await fetch(endpoint('analyze'), {
+      method: 'POST', headers: { ...owner.headers, 'X-Photo-Analysis': 'gemini' },
+    });
+    assert.deepEqual((await retry.json()).labels, labels);
+    assert.equal((await confirm(other.headers)).status, 404);
+    for (const invalid of [{ category: null }, { subtype: 'boots' }, { photoPath: 'foreign' }, { name: '' }]) {
+      assert.equal((await confirm(owner.headers, { ...labels, ...invalid })).status, 400);
+    }
+    const responses = await Promise.all([confirm(owner.headers), confirm(owner.headers)]);
+    const [first, second] = await Promise.all(responses.map(async response => {
+      assert.equal(response.status, 200);
+      return response.json();
+    }));
+    assert.equal(first.draftId, id);
+    assert.equal(first.status, 'confirmed');
+    assert.deepEqual(second, first);
+    assert.deepEqual(await (await confirm(owner.headers, { ...labels, name: 'Yeni' })).json(), first);
+    assert.equal((await fetch(endpoint('discard'), { method: 'POST', headers: owner.headers })).status, 404);
+    const rows = await api(garments, owner.headers);
+    assert.equal(rows.length, 1);
+    assert.deepEqual(first.garment, { ...labels, id: rows[0].id, updatedAt: rows[0].updated_at, photoPath: draft.photo_path });
+    assert.equal(rows[0].photo_path, draft.photo_path);
+    assert.equal(rows[0].name, labels.name);
+    const [account] = await api('/rest/v1/accounts?id=eq.' + owner.id, owner.headers);
+    assert.equal(account.wardrobe_version, 1);
+    await expectPhoto(draft.photo_path, owner.headers);
+    await denied(download(draft.photo_path, other.headers));
   } finally {
     await api(`${objects}/${bucket}`, server, 'DELETE', { prefixes: [draft.photo_path] });
   }

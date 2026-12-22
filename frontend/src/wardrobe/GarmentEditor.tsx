@@ -56,13 +56,34 @@ function Choice<T extends string>({ label, value, options, names, onChange, disa
   );
 }
 
+export function GarmentFields({ labels, onChange, disabled }: {
+  labels: GarmentLabels; onChange: (labels: GarmentLabels) => void; disabled: boolean;
+}) {
+  const { name, category, color, subtype } = labels;
+  return (
+    <View style={styles.form}>
+      <Text style={styles.label}>Parça adı</Text>
+      <TextInput accessibilityLabel="Parça adı" value={name} editable={!disabled}
+        onChangeText={value => onChange({ ...labels, name: value })} style={styles.input} />
+      {!name.trim() && <Text style={styles.error}>Parça adını gir.</Text>}
+      <Choice<Category> label="Kategori" value={category} options={categories} names={categoryNames}
+        disabled={disabled} onChange={next => {
+          if (category !== next) onChange({ name, category: next, color, subtype: null });
+        }} />
+      <Choice<Color> label="Renk" value={color} options={colors} names={colorNames}
+        disabled={disabled} onChange={value => onChange({ ...labels, color: value })} />
+      <Choice<Subtype | 'unknown'> label="Tür" value={subtype ?? 'unknown'} options={[...subtypes[category], 'unknown']}
+        names={{ ...subtypeNames, unknown: 'Bilinmiyor' }} disabled={disabled}
+        onChange={next => onChange({ ...labels, subtype: next === 'unknown' ? null : next } as GarmentLabels)} />
+    </View>
+  );
+}
+
 export function GarmentEditor({ account, item, uri, onCancel, onSaved }: {
   account: Account; item: Garment; uri?: string; onCancel: () => void; onSaved: () => void;
 }) {
-  const [name, setName] = useState(item.name);
-  const [category, setCategory] = useState(item.category);
-  const [color, setColor] = useState(item.color);
-  const [subtype, setSubtype] = useState(item.subtype);
+  const [labels, setLabels] = useState<GarmentLabels>(item);
+  const { name, category, color, subtype } = labels;
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const changed = name.trim() !== item.name || category !== item.category ||
@@ -74,7 +95,6 @@ export function GarmentEditor({ account, item, uri, onCancel, onSaved }: {
     setBusy(true);
     setFailed(false);
     try {
-      const labels = { name, category, color, subtype } as GarmentLabels;
       await account.run(() => updateGarment(account.session, item, labels), onSaved);
     } catch {
       setBusy(false);
@@ -88,22 +108,7 @@ export function GarmentEditor({ account, item, uri, onCancel, onSaved }: {
         <View style={styles.content}>
           <Text accessibilityRole="header" style={styles.title}>Parça ayrıntıları</Text>
           {uri && <Image source={{ uri }} resizeMode="contain" style={styles.image} accessibilityLabel={`${item.name} fotoğrafı`} />}
-          <View style={styles.form}>
-            <Text style={styles.label}>Parça adı</Text>
-            <TextInput accessibilityLabel="Parça adı" value={name} editable={!busy}
-              onChangeText={setName} style={styles.input} />
-            {!name.trim() && <Text style={styles.error}>Parça adını gir.</Text>}
-            <Choice<Category> label="Kategori" value={category} options={categories} names={categoryNames}
-              disabled={busy} onChange={next => {
-                if (category !== next) setSubtype(null);
-                setCategory(next);
-              }} />
-            <Choice<Color> label="Renk" value={color} options={colors} names={colorNames}
-              disabled={busy} onChange={setColor} />
-            <Choice<Subtype | 'unknown'> label="Tür" value={subtype ?? 'unknown'} options={[...subtypes[category], 'unknown']}
-              names={{ ...subtypeNames, unknown: 'Bilinmiyor' }} disabled={busy}
-              onChange={next => setSubtype(next === 'unknown' ? null : next)} />
-          </View>
+          <GarmentFields labels={labels} onChange={setLabels} disabled={busy} />
           {failed && (
             <>
               <Text style={styles.error} accessibilityRole="alert">

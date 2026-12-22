@@ -4,10 +4,10 @@ import * as storage from 'expo-secure-store';
 import { useEffect, useRef, useState } from 'react';
 import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import type { PhotoAnalysis } from '../../../backend/supabase/functions/_shared/domain';
+import { isAnalysisOutput, type GarmentLabels, type PhotoAnalysis } from '../../../backend/supabase/functions/_shared/domain';
 import type { Account } from '../../session';
-import { categoryNames, colorNames, subtypeNames } from './GarmentEditor';
-import { sendDraft } from './photoDraft';
+import { categoryNames, colorNames, GarmentFields, subtypeNames } from './GarmentEditor';
+import { DraftUnavailable, sendDraft } from './photoDraft';
 import { pickPhoto } from './photoPicker';
 
 const failed = 'Fotoğraf açılamadı. Tekrar çek veya başka bir fotoğraf seç.';
@@ -20,7 +20,7 @@ const analysisErrors = {
 };
 
 function PhotoNotice({ userId }: { userId: string }) {
-  const key = `kombinai.photoNotice.v2.${userId}`;
+  const key = `kombinai.photoNotice.v3.${userId}`;
   const [visible, setVisible] = useState(true);
 
   useEffect(() => {
@@ -31,8 +31,9 @@ function PhotoNotice({ userId }: { userId: string }) {
   return (
     <View style={styles.notice}>
       <Text style={styles.body}>
-        Analiz et seçeneğiyle fotoğrafın OpenAI’a gönderilir. Yapay zekâ kıyafetin adını, kategorisini, rengini ve türünü önerir.
-        Kaydetmediğin fotoğraf 24 saat taslak olarak saklanır. Kaydettiğin fotoğrafı yalnızca sen dolabında görebilirsin.
+        Analiz et seçeneğiyle fotoğrafın Google Gemini’ye gönderilir. Yapay zekâ kıyafetin adını, kategorisini, rengini ve türünü önerir.
+        Yalnızca kıyafeti gösteren, yüz veya kişisel bilgi içermeyen bir fotoğraf seç.
+        Kaydetmediğin fotoğraf KombinAI’da 24 saat taslak olarak saklanır. Kaydettiğin fotoğrafı yalnızca sen dolabında görebilirsin.
       </Text>
       <Pressable accessibilityRole="button" style={styles.link} onPress={() => {
         setVisible(false);
@@ -44,13 +45,17 @@ function PhotoNotice({ userId }: { userId: string }) {
   );
 }
 
-export function PhotoIntakeScreen({ account, initialUri, initialFailure, onCancel }: {
-  account: Account; initialUri?: string; initialFailure?: boolean; onCancel: () => void;
+export function PhotoIntakeScreen({ account, initialUri, initialFailure, onCancel, onSaved }: {
+  account: Account; initialUri?: string; initialFailure?: boolean; onCancel: () => void; onSaved: () => void;
 }) {
   const [uri, setUri] = useState(initialUri);
   const draftId = useRef<string | undefined>(undefined);
   const [analysis, setAnalysis] = useState<PhotoAnalysis>();
   const labels = analysis?.status === 'ready' ? analysis.labels : undefined;
+  const [edits, setEdits] = useState<GarmentLabels>();
+  const corrections = edits && { ...edits, name: edits.name.trim() };
+  const invalid = !!corrections && !isAnalysisOutput(corrections);
+  const confirming = useRef(false);
   const [sending, setSending] = useState(false);
   const active = useRef(true);
   const [error, setError] = useState<string | undefined>(initialFailure ? failed : undefined);
@@ -65,12 +70,13 @@ export function PhotoIntakeScreen({ account, initialUri, initialFailure, onCance
     const id = draftId.current;
     draftId.current = undefined;
     setAnalysis(undefined);
+    setEdits(undefined);
     // Offline drafts expire even when the discard request cannot reach the server.
     if (id) void account.run(() => sendDraft(account.session, id, 'discard'), () => {}).catch(() => {});
   }
 
   function cancel() {
-    if (sending) return;
+    if (sending || confirming.current) return;
     discard();
     onCancel();
   }
@@ -97,8 +103,35 @@ export function PhotoIntakeScreen({ account, initialUri, initialFailure, onCance
     }
   }
 
+  async function confirm() {
+    const id = draftId.current;
+    if (!id || !labels || invalid || busy || sending || confirming.current) return;
+    confirming.current = true;
+    setSending(true);
+    setError(undefined);
+    try {
+      await account.run(() => sendDraft(account.session, id, 'confirm', corrections), () => {
+        if (!active.current || draftId.current !== id) return;
+        draftId.current = undefined;
+        onSaved();
+      });
+    } catch (reason) {
+      if (reason instanceof DraftUnavailable) {
+        draftId.current = undefined;
+        setAnalysis(undefined);
+        setEdits(undefined);
+        setError('Taslak artık geçerli değil. Fotoğrafı yeniden analiz et veya yeni bir fotoğraf seç.');
+      } else {
+        setError('Kaydedilemedi. Aynı parçayı tekrar kaydetmeyi dene.');
+      }
+    } finally {
+      confirming.current = false;
+      setSending(false);
+    }
+  }
+
   async function pick(source: 'camera' | 'gallery') {
-    if (busy) return;
+    if (busy || sending || confirming.current) return;
     setBusy(true);
     setError(undefined);
     try {
@@ -127,32 +160,51 @@ export function PhotoIntakeScreen({ account, initialUri, initialFailure, onCance
 
   return (
     <Modal animationType="slide" onRequestClose={cancel}>
-      <ScrollView contentContainerStyle={styles.page}>
+      <ScrollView contentContainerStyle={styles.page} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled">
         <View style={styles.content}>
           <View style={styles.row}>
-            <Text accessibilityRole="header" style={styles.title}>{uri ? 'Önizleme' : 'Parça ekle'}</Text>
+            <Text accessibilityRole="header" style={styles.title}>{labels ? 'Parçayı onayla' : uri ? 'Önizleme' : 'Parça ekle'}</Text>
             <Pressable accessibilityRole="button" style={styles.link} disabled={sending} onPress={cancel}>
               <Text style={styles.label}>Vazgeç</Text>
             </Pressable>
           </View>
           {uri ? (
             <Image key={uri} source={{ uri }} accessibilityLabel="Seçilen fotoğraf" resizeMode="contain"
-              style={styles.image} onError={() => { discard(); setUri(undefined); setError(failed); }} />
+              style={[styles.image, labels && styles.preview]} onError={() => { discard(); setUri(undefined); setError(failed); }} />
           ) : (
             <Text style={styles.body}>Tek bir kıyafeti iyi ışıkta, tamamı görünecek şekilde fotoğrafla.</Text>
           )}
           {labels && (
-            <View style={styles.notice}>
-              <Text accessibilityRole="header" style={styles.label}>{labels.name}</Text>
-              <Text style={styles.body}>
-                {categoryNames[labels.category]} · {colorNames[labels.color]} · {labels.subtype ? subtypeNames[labels.subtype] : 'Bilinmiyor'}
-              </Text>
-            </View>
+            <>
+              {edits ? (
+                <GarmentFields labels={edits} onChange={setEdits} disabled={sending || busy} />
+              ) : (
+                <View style={[styles.notice, styles.row]}>
+                  <View style={styles.summary}>
+                    <Text accessibilityRole="header" style={styles.label}>{labels.name}</Text>
+                    <Text style={styles.body}>
+                      {categoryNames[labels.category]} · {colorNames[labels.color]} · {labels.subtype ? subtypeNames[labels.subtype] : 'Bilinmiyor'}
+                    </Text>
+                  </View>
+                  <Pressable accessibilityRole="button" style={styles.link} disabled={sending || busy} onPress={() => setEdits(labels)}>
+                    <Text style={styles.label}>Düzelt</Text>
+                  </Pressable>
+                </View>
+              )}
+              {invalid && !!edits?.name.trim() && (
+                <Text accessibilityRole="alert" style={styles.error}>Harfle başlayan, en fazla 60 karakterlik sade bir ad gir.</Text>
+              )}
+              {error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
+              <Pressable accessibilityRole="button" disabled={busy || sending || invalid} onPress={() => void confirm()}
+                style={[styles.button, styles.primary, (busy || sending || invalid) && styles.disabled]}>
+                <Text style={[styles.label, styles.white]}>{sending ? 'Kaydediliyor…' : 'Dolaba kaydet'}</Text>
+              </Pressable>
+            </>
           )}
           <Text style={styles.caption}>{analysis ? 'Taslak ilk yüklemeden itibaren 24 saat geçerli.' :
             'Analiz için gönderdiğin fotoğraf 24 saat boyunca özel taslak olarak saklanır.'}</Text>
-          <PhotoNotice userId={account.session.userId} />
-          {error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
+          {!labels && <PhotoNotice userId={account.session.userId} />}
+          {!labels && error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
           {!error && !sending && analysis && analysis.status !== 'ready' && (
             <Text accessibilityRole="alert" style={styles.error}>{analysisErrors[analysis.status]}</Text>
           )}
@@ -163,8 +215,8 @@ export function PhotoIntakeScreen({ account, initialUri, initialFailure, onCance
             </Pressable>
           )}
           <Pressable accessibilityRole="button" disabled={busy || sending} onPress={() => void pick('camera')}
-            style={[styles.button, styles.primary, busy && styles.disabled]}>
-            <Text style={[styles.label, styles.white]}>{uri ? 'Yeniden çek' : 'Fotoğraf çek'}</Text>
+            style={[styles.button, !labels && styles.primary, busy && styles.disabled]}>
+            <Text style={[styles.label, !labels && styles.white]}>{uri ? 'Yeniden çek' : 'Fotoğraf çek'}</Text>
           </Pressable>
           <Pressable accessibilityRole="button" disabled={busy || sending} onPress={() => void pick('gallery')}
             style={[styles.button, busy && styles.disabled]}>
@@ -185,6 +237,8 @@ const styles = StyleSheet.create({
   caption: { fontSize: 15, lineHeight: 21, color: '#58665C' },
   notice: { backgroundColor: '#FFFFFF', borderColor: '#DEDFD7', borderWidth: 1, borderRadius: 16, padding: 16, paddingBottom: 4 },
   image: { width: '100%', aspectRatio: 1, backgroundColor: '#EFEFE9', borderRadius: 16 },
+  preview: { aspectRatio: 1.35 },
+  summary: { flex: 1, gap: 6, paddingBottom: 12 },
   link: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-end' },
   button: { minHeight: 52, alignItems: 'center', justifyContent: 'center', borderRadius: 12,
     borderWidth: 1, borderColor: '#344E41', backgroundColor: '#FFFFFF' },

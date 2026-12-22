@@ -39,8 +39,9 @@ isteğinde yayımlanabilir anahtarı ve oturumun Bearer belirtecini gönderir.
 İlk isteğin gövdesi ham `image/jpeg` verisidir. İşlev
 [Auth ile kullanıcıyı doğrular](https://supabase.com/docs/reference/javascript/auth-getuser)
 ve JPEG'i açarak en fazla 1.600 piksel kenar ve 5 MiB sınırını denetler.
-Analiz için `X-Photo-Analysis: openai` başlığı gerekir. Eski istemcilerin
-başlıksız isteği yalnızca taslağı yükler ve `uploaded` döndürür.
+Analiz için `X-Photo-Analysis: gemini` başlığı gerekir. Önceki açıklama
+Google Gemini'ye gönderimi kapsamadığından başlıksız veya `openai` başlıklı
+istekler yalnızca taslağı yükler ve `uploaded` döndürür.
 Yanıt `{ draftId, status, expiresAt }` ve başarılı analizde ayrıca `labels` içerir.
 
 Yalnız sunucunun çağırabildiği `photo_intake` işlemi kimliği, hesabı ve
@@ -59,7 +60,15 @@ büyük gövde 413, geçersiz JPEG 415 ve geçici servis hatası 503 döndürür
 
 Yerel model denemesi için `backend/` içinde, Git'in yok saydığı
 `supabase/functions/.env.local` dosyasına yalnızca sunucuda kullanılacak
-`OPENAI_API_KEY` değerini ekleyin. [Supabase işlevini](https://supabase.com/docs/guides/functions/secrets)
+`GEMINI_API_KEY` değerini ekleyin. [Google AI Studio anahtarını](https://ai.google.dev/gemini-api/docs/api-key)
+mobil uygulamaya veya Git'e eklemeyin.
+
+`npm run test:model:live` doğrudan modele [mavi gömlek çizimini](tests/blue-shirt.jpg)
+gönderir ve kategorinin `top`, rengin `blue` olduğunu doğrular. Bu komut tek bir
+ücretli istek yapabilir. Docker veya kullanıcı hesabı gerektirmez.
+Anahtar eksikse istek göndermeden hata verir.
+
+Mobil uygulamada denemek için [Supabase işlevini](https://supabase.com/docs/guides/functions/secrets)
 ayrı terminalde başlatın.
 
 ```sh
@@ -71,11 +80,16 @@ Bu moddaki gerçek istekler ücretli olabilir. Otomatik entegrasyon testleri iç
 ve eşzamanlı kota denetimini gerçek modele istek göndermeden sınar.
 `node --test tests/model.test.mjs` örnek model yanıtlarıyla çevrimdışı çalışır.
 
-Sunucu yalnızca JPEG piksellerini yeniden kodlayıp [Responses API](https://developers.openai.com/api/docs/guides/images-vision)
-üzerinden `gpt-5.4-mini-2026-03-17` modeline gönderir. Hesap ve taslak kimliği,
-dosya yolu ve konum bilgisi modele gitmez. İstek ve yanıt gövdeleri uygulama
-günlüklerine yazılmaz. `store: false` kullanılır. Pilot öncesinde sağlayıcının
-[veri saklama koşullarını](https://developers.openai.com/api/docs/guides/your-data) kontrol edin.
+Sunucu JPEG piksellerini yeniden kodlar ve [generateContent](https://ai.google.dev/api/generate-content)
+üzerinden [Gemini 3.1 Flash-Lite](https://ai.google.dev/gemini-api/docs/models/gemini-3.1-flash-lite)
+modeline gönderir. Hesap ve taslak kimliği, dosya yolu ve EXIF bilgisi modele
+gitmez. İstek ve yanıt gövdeleri uygulama günlüklerine yazılmaz.
+
+24 saatlik taslak süresi yalnızca KombinAI için geçerlidir. Google'ın
+[Gemini API koşullarına](https://ai.google.dev/gemini-api/terms) göre ücretsiz
+hizmetlerde içerik ürün geliştirmede kullanılabilir ve insanlar tarafından
+incelenebilir. Kişisel, hassas veya gizli bilgi içeren görseller kullanmayın.
+Pilot öncesinde projenin ödeme durumunu ve veri kullanım koşullarını doğrulayın.
 
 Model çağrısı 20 saniyede zaman aşımına uğrar. PostgreSQL her hesap için
 son 60 dakikada en fazla 20 denemeye izin verir. Yeniden analizler ve başarısız
@@ -83,15 +97,32 @@ denemeler de sayılır. Satır kilidi eşzamanlı isteklerin aynı hakkı kullan
 
 | Durum | Sonuç |
 | --- | --- |
-| `ready` | [Şema](https://developers.openai.com/api/docs/guides/structured-outputs) ve ortak etiket kurallarından geçen `labels` döner. Örnek: `{"name":"Mavi gömlek","category":"top","color":"blue","subtype":"shirt"}`. |
+| `ready` | [Şema](https://ai.google.dev/gemini-api/docs/structured-output) ve ortak etiket kurallarından geçen `labels` döner. Örnek olarak `{"name":"Mavi gömlek","category":"top","color":"blue","subtype":"shirt"}`. |
 | `needs_retake` | Tek parça veya kategori ayırt edilemedi. Daha net bir fotoğraf seçin. |
 | `invalid_category` | Model izin verilmeyen bir kategori döndürdü. |
 | `retryable` | Anahtar eksik, servis yanıt vermedi, isteği reddetti veya çıktı doğrulanamadı. |
 | `rate_limited` | Saatlik kota doldu. İlk denemenin üzerinden bir saat geçince tekrar deneyin. |
 
-Analiz dolaba kayıt yazmaz. Gerçek model kontrolünde tek bir mavi gömlek
-fotoğrafı seçip **Analiz et** düğmesine dokunun. Elle giriş yapmadan **Üst**
-ve **Mavi** görünmelidir. **Vazgeç** ile taslağı bırakın.
+## Fotoğrafı onaylama
+
+`npm run db:migrate` ile onay işlevlerini yükleyin. Başarılı analizde sunucu
+doğrulanmış etiketleri taslakta saklar. Aynı taslağa gelen tekrar istekleri
+ilk hazır kartı döndürür. Yalnızca sunucu analiz sonucu yazabilir.
+
+`POST /functions/v1/photo-intake?action=confirm&draftId=<UUIDv4>` aynı oturumu
+kullanır. Gövdesiz istek taslağın etiketlerini onaylar. Düzeltme için
+`application/json` gövdesinde `name`, `category`, `color`, `subtype` gönderin.
+Ad ve kategori zorunludur. Bilinmeyen renk `unknown`, tür `null` olabilir.
+Geçersiz etiketler 400, erişilemeyen veya hazır olmayan taslak 404 döndürür.
+
+İlk onay etkin hesabı ve taslağı kilitler. Süresi dolmamış, yüklenmiş ve
+kategorisi belirlenmiş taslaktan tek parça oluşturur. Yanıt
+`{ draftId, status: "confirmed", garment }` biçimindedir. Tekrarlar aynı
+kaydı döndürür. Fotoğrafın özel depodaki yolu korunur. Onay modeli çağırmaz.
+
+Yerel doğrulama için [mavi gömleği](tests/blue-shirt.jpg) seçin. **Analiz et**
+sonrasında **Üst** ve **Mavi** görünmelidir. **Dolaba kaydet** ile onaylayın.
+Dolabı yenilediğinizde aynı fotoğraflı tek kart görünmelidir.
 
 ## Özel fotoğraflar
 
