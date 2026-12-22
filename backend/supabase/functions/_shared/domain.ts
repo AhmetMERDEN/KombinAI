@@ -28,6 +28,26 @@ export type GarmentLabels = {
   };
 }[Category];
 
+export type PhotoAnalysis =
+  | { status: 'ready'; labels: GarmentLabels }
+  | { status: 'invalid_category' | 'needs_retake' | 'retryable' | 'rate_limited' };
+
+export function isCategory(value: unknown): value is Category {
+  return categories.some(category => category === value);
+}
+
+type UnclearPhoto = { name: string; category: null; color: 'unknown'; subtype: null };
+
+export function isAnalysisOutput(value: unknown): value is GarmentLabels | UnclearPhoto {
+  if (!value || typeof value !== 'object' || Object.keys(value).length !== 4) return false;
+  const { name, category, color, subtype } = value as Record<string, unknown>;
+  if (typeof name !== 'string' || name.length > 60 || name !== name.trim() ||
+      !/^[\p{L}][\p{L}\p{M}0-9 '’-]*$/u.test(name)) return false;
+  if (category === null) return color === 'unknown' && subtype === null;
+  return isCategory(category) && colors.some(item => item === color) &&
+    (subtype === null || subtypes[category].some(item => item === subtype));
+}
+
 export type Garment = GarmentLabels & {
   id: string;
   photoPath: string;

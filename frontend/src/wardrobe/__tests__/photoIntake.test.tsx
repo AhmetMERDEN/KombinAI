@@ -33,18 +33,47 @@ test('kesintide aynı taslağı tekrar gönderir, vazgeçince bırakır', async 
   await press('Galeriden seç');
   const send = jest.mocked(globalThis.fetch);
   send.mockRejectedValueOnce(new Error());
-  await press('Taslağı yükle');
+  await press('Analiz et');
   expect(screen.getByRole('alert')).toBeOnTheScreen();
   const endpoint = String(send.mock.calls[0][0]);
   const draftId = endpoint.split('draftId=')[1];
   expect(draftId).toBeTruthy();
-  send.mockResolvedValueOnce({ ok: true, json: async () => ({ draftId, status: 'uploaded' }) } as Response);
+  const labels = { name: 'Mavi gömlek', category: 'top', color: 'blue', subtype: 'shirt' };
+  send.mockResolvedValueOnce({ ok: true, json: async () => ({ draftId, status: 'ready', labels }) } as Response);
   await press('Tekrar dene');
   expect(send.mock.calls[1][0]).toBe(endpoint);
-  expect(screen.getByText(/Taslak yüklendi/)).toBeOnTheScreen();
+  expect(send.mock.calls[1][1]?.headers).toMatchObject({ 'X-Photo-Analysis': 'openai' });
+  expect(screen.getByText('Mavi gömlek')).toBeOnTheScreen();
+  expect(screen.getByText(/Üst.*Mavi.*Gömlek/)).toBeOnTheScreen();
   send.mockResolvedValueOnce({ ok: true, json: async () => ({ draftId, status: 'discarded' }) } as Response);
   await press('Vazgeç');
   expect(send.mock.calls[2][0]).toBe(endpoint.replace('analyze', 'discard'));
+});
+
+test.each([
+  ['invalid_category', /kategori/i], ['needs_retake', /tek bir/i],
+  ['retryable', /analiz.*tekrar/i], ['rate_limited', /20 analiz/i],
+])('%s durumunda taslağı yeniden yüklemeden analiz eder', async (status, message) => {
+  gallery.mockResolvedValueOnce(photo(first)).mockResolvedValueOnce(photo(second));
+  await open();
+  await press('Galeriden seç');
+  const send = jest.mocked(globalThis.fetch);
+  send.mockImplementation(async url => ({
+    ok: true, json: async () => ({
+      draftId: String(url).split('draftId=')[1], status: send.mock.calls.length === 1 ? status : 'ready',
+      labels: { name: 'Kazak', category: 'top', color: 'unknown', subtype: null },
+    }),
+  } as Response));
+  await press('Analiz et');
+  expect(screen.getByRole('alert')).toHaveTextContent(message);
+  expect(screen.queryByText('Kazak')).toBeNull();
+  await press('Tekrar dene');
+  expect(send.mock.calls[1][0]).toEqual(send.mock.calls[0][0]);
+  expect(send.mock.calls[1][1]?.body).toBeUndefined();
+  expect(screen.getByText('Kazak')).toBeOnTheScreen();
+  expect(screen.getByText(/Üst.*Bilinmiyor.*Bilinmiyor/)).toBeOnTheScreen();
+  await press('Galeriden seç');
+  expect(screen.queryByText('Kazak')).toBeNull();
 });
 
 const camera = jest.mocked(picker.launchCameraAsync);
