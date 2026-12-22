@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
+import { BackHandler } from 'react-native';
 
 import type { Garment } from '../../../../backend/supabase/functions/_shared/domain';
 import { Account } from '../../../session';
@@ -47,6 +48,23 @@ async function open(...garments: Garment[]) {
 
 afterEach(() => { globalThis.fetch = original; });
 
+test('Android geri tuşu öneriyi kapatır ve dolap filtresini korur', async () => {
+  const listener = jest.spyOn(BackHandler, 'addEventListener');
+  try {
+    await open(shirt, jeans);
+    await press('Üst');
+    await press('Kombin öner');
+    const back = listener.mock.calls.find(([event]) => event === 'hardwareBackPress')?.[1];
+    expect(back).toBeDefined();
+    await act(async () => { expect(back!({ type: 'hardwareBackPress', timeStamp: 1 })).toBe(true); });
+    expect(screen.getByRole('button', { name: 'Gömlek' })).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Kot' })).toBeNull();
+    expect(screen.queryByText(reason)).toBeNull();
+  } finally {
+    listener.mockRestore();
+  }
+});
+
 test('filtreye rağmen tüm dolabı kullanır ve tek adayın kayıtlı fotoğraflarını gösterir', async () => {
   await open(shirt, jeans);
   await press('Üst');
@@ -83,7 +101,7 @@ test('yalnızca ilk üç farklı geçerli adayı sırayla gösterir, her birinde
 });
 
 test.each([
-  [[shirt], /bir alt parça/], [[jeans], /bir üst parça/], [[], /üst ve alt.*tek parça/],
+  [[shirt], /bir alt parça.*tek parça/], [[jeans], /bir üst parça.*tek parça/], [[], /üst ve alt.*tek parça/],
 ] as const)('eksik kategoriyi gösterir ve fotoğraf ekranını açar (%#)', async (items, message) => {
   await open(...items);
   await press('Kombin öner');
@@ -91,6 +109,15 @@ test.each([
   expect(rank).not.toHaveBeenCalled();
   await press('Parça ekle');
   expect(screen.getByText('Fotoğraf çek')).toBeOnTheScreen();
+});
+
+test('seçili gömleği dışarıda bırakacak tek parça seçeneğini sunmaz', async () => {
+  await open(shirt, dress);
+  await press('Gömlek');
+  await press('Bu parçayla kombin öner');
+  expect(screen.getByText(/bir alt parça ekle/)).toBeOnTheScreen();
+  expect(screen.queryByText(/tek parça/)).toBeNull();
+  expect(rank).not.toHaveBeenCalled();
 });
 
 test('sürüm çakışmasında dolabı yeniler ve istek sırasında silinen ceketi geri getirmez', async () => {

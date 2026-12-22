@@ -62,7 +62,7 @@ export function WardrobeScreen({ account, onLogout }: { account: Account; onLogo
 
   return (
     <View style={styles.page}>
-      <View style={styles.content} accessibilityElementsHidden={modalOpen}
+      <View style={[styles.content, outfit && styles.hidden]} accessibilityElementsHidden={modalOpen}
         importantForAccessibility={modalOpen ? 'no-hide-descendants' : 'auto'}>
         <View style={styles.row}>
           <Text style={styles.brand}>KombinAI</Text>
@@ -136,6 +136,7 @@ export function WardrobeScreen({ account, onLogout }: { account: Account; onLogo
 
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: '#F7F5EF', alignItems: 'center' },
+  hidden: { display: 'none' },
   content: { flex: 1, width: '100%', maxWidth: 1000, paddingHorizontal: 16, paddingTop: 48 },
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
   brand: { color: '#344E41', fontSize: 19, fontWeight: '700', letterSpacing: 1 },
