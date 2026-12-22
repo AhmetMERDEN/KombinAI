@@ -1,0 +1,96 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { isRankingRequest, rankOutfits } from '../supabase/functions/rank-outfits/ranking.ts';
+
+const shirt = { id: crypto.randomUUID(), category: 'top', color: 'blue', subtype: 'shirt',
+  name: 'Özel ad', photo_path: 'private.jpg', account_id: crypto.randomUUID() };
+const jeans = { id: crypto.randomUUID(), category: 'bottom', color: 'black', subtype: null };
+const dress = { id: crypto.randomUUID(), category: 'one_piece', color: 'unknown', subtype: 'dress' };
+const garments = [shirt, jeans, dress];
+const candidates = [
+  { code: 'C1', garmentIds: [shirt.id, jeans.id] },
+  { code: 'C2', garmentIds: [dress.id] },
+];
+const first = { code: 'C1', reason: 'Nötr renk, canlı rengi dengeliyor.' };
+const second = { code: 'C2', reason: 'Tek parça günlük bir görünüm sunuyor.' };
+const response = results => Response.json({ candidates: [
+  { finishReason: 'STOP', content: { parts: [{ text: JSON.stringify(results) }] } },
+] });
+
+test('yalnızca sürüm, geçici kodlar ve sınırlı sayıda parça kimliği kabul edilir', () => {
+  const input = { version: '9007199254740993', candidates };
+  assert.ok(isRankingRequest(input));
+  for (const invalid of [
+    null, { ...input, version: 1 }, { ...input, version: '-1' }, { ...input, accountId: shirt.account_id },
+    { ...input, candidates: [] }, { ...input, candidates: [candidates[0], candidates[0]] },
+    { ...input, candidates: Array.from({ length: 25 }, (_, i) => ({ ...candidates[0], code: 'C' + (i + 1) })) },
+    ...[null, { code: shirt.id }, { code: 'Özel ad' }, { garmentIds: ['bad'] }, { garmentIds: [] },
+      { garmentIds: [shirt.id, shirt.id] }, { garmentIds: Array.from({ length: 6 }, () => crypto.randomUUID()) },
+      { name: 'Özel ad' }].map(change => ({ ...input, candidates: [change && { ...candidates[0], ...change }] })),
+  ]) assert.equal(isRankingRequest(invalid), false);
+});
+
+test('Gemini yalnızca geçici kod ve izinli etiketleri alır', async t => {
+  const timeout = t.mock.method(AbortSignal, 'timeout');
+  let request;
+  const result = await rankOutfits(candidates, garments, 'test-secret', async (_, init) => {
+    request = init;
+    return response([second, first]);
+  });
+  assert.deepEqual(result, { status: 'ready', results: [second, first] });
+  assert.equal(timeout.mock.calls[0].arguments[0], 8000);
+  assert.equal(request.signal, timeout.mock.calls[0].result);
+  assert.equal(request.redirect, 'error');
+  const body = JSON.parse(request.body);
+  assert.equal(body.generationConfig.responseMimeType, 'application/json');
+  assert.deepEqual(body.generationConfig.responseJsonSchema.items.properties.code.enum, ['C1', 'C2']);
+  assert.deepEqual(body.contents, [{ role: 'user', parts: [{ text: JSON.stringify([
+    { code: 'C1', garments: [{ category: 'top', color: 'blue', subtype: 'shirt' },
+      { category: 'bottom', color: 'black' }] },
+    { code: 'C2', garments: [{ category: 'one_piece', color: 'unknown', subtype: 'dress' }] },
+  ]) }] }]);
+  assert.doesNotMatch(request.body, /test-secret|Özel ad|private.jpg|[a-f0-9]{8}-[a-f0-9]{4}/);
+});
+
+test('yabancı ve tekrarlanan kodlar, şema dışı ve Türkçe olmayan gerekçeler elenir', async () => {
+  const results = [null, { ...first, code: 'C3' }, { ...first, extra: true }, { ...first, reason: '' },
+    { ...first, reason: 'Good match.' }, { ...first, reason: 'a'.repeat(200) },
+    second, { ...first, code: 'C2' }, first];
+  assert.deepEqual(await rankOutfits(candidates, garments, 'key', async () => response(results)),
+    { status: 'ready', results: [second, first] });
+});
+
+test('yalnızca ilk üç farklı ve geçerli sonuç model sırasıyla döner', async () => {
+  const items = Array.from({ length: 4 }, () => ({ ...dress, id: crypto.randomUUID() }));
+  const input = items.map(({ id }, i) => ({ code: 'C' + (i + 1), garmentIds: [id] }));
+  const results = ['C4', 'C2', 'C3', 'C1'].map(code => ({ ...second, code }));
+  assert.deepEqual(await rankOutfits(input, items, 'key', async () => response(results)),
+    { status: 'ready', results: results.slice(0, 3) });
+});
+
+test('eksik temel, tekrar, yabancı kimlik veya geçersiz etiket modele ulaşmaz', async () => {
+  let calls = 0;
+  const fetcher = async () => { calls++; return response([first]); };
+  assert.equal((await rankOutfits(candidates, [shirt, jeans], 'key', fetcher)).status, 'invalid');
+  const bag = { id: crypto.randomUUID(), category: 'accessory', color: 'black', subtype: 'bag' };
+  const sameOutfit = [candidates[1], { code: 'C3', garmentIds: [dress.id, bag.id] }];
+  assert.equal((await rankOutfits(sameOutfit, [dress, bag], 'key', fetcher)).status, 'invalid');
+  for (const items of [[shirt], [shirt, dress], [shirt, jeans, dress], [shirt, jeans, shirt],
+    [dress, { ...dress, id: crypto.randomUUID() }], [{ ...dress, color: 'private' }],
+    [{ ...dress, subtype: 'shirt' }], [{ ...dress, category: 'private' }]]) {
+    const input = [{ code: 'C1', garmentIds: items.map(item => item.id) }];
+    const result = await rankOutfits(input, items, 'key', fetcher);
+    assert.equal(result.status, 'invalid');
+  }
+  assert.equal(calls, 0);
+});
+
+test('zaman aşımı, sağlayıcı hatası veya boş sıralama temel öneriye geçiş bildirir', async () => {
+  for (const fetcher of [
+    async () => { throw new DOMException('private', 'TimeoutError'); },
+    async () => new Response('private', { status: 429 }),
+    async () => response({ results: [first] }), async () => response([]),
+    async () => response([{ ...first, code: 'C3' }]),
+  ]) assert.deepEqual(await rankOutfits(candidates, garments, 'key', fetcher), { status: 'fallback' });
+  assert.deepEqual(await rankOutfits(candidates, garments, undefined), { status: 'fallback' });
+});

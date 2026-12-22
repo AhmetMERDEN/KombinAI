@@ -1,36 +1,11 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { localPublishableKey, localSecretKey } from '../scripts/local-key.mjs';
+import { api, base, client, createAccount, server } from './local-api.mjs';
 
-const base = 'http://127.0.0.1:54321';
 const objects = '/storage/v1/object';
 const bucket = 'wardrobe-photos';
 const jpeg = readFileSync(new URL('./sample.jpg', import.meta.url));
-const client = { apikey: localPublishableKey() };
-const server = { apikey: localSecretKey() };
-
-async function api(path, headers, method = 'GET', data) {
-  const response = await fetch(base + path, {
-    method, headers: { ...headers, 'Content-Type': 'application/json', Prefer: 'return=representation' },
-    body: JSON.stringify(data),
-  });
-  assert.ok(response.ok, `${method} ${path.split('?')[0]} HTTP ${response.status}`);
-  return response.json();
-}
-
-async function createAccount(t) {
-  const email = `photo-${crypto.randomUUID()}@example.com`;
-  const password = crypto.randomUUID();
-  const { id } = await api('/auth/v1/admin/users', server, 'POST', { email, password, email_confirm: true });
-  t.after(() => api(`/auth/v1/admin/users/${id}`, server, 'DELETE'));
-  async function login() {
-    const session = await api('/auth/v1/token?grant_type=password', client, 'POST', { email, password });
-    assert.equal(session.user.id, id);
-    return { ...client, Authorization: `Bearer ${session.access_token}` };
-  }
-  return { id, headers: await login(), login };
-}
 
 test('taslak yüklemesi tekil, hesaba bağlı ve bırakılana kadar tekrar edilebilir', async t => {
   const owner = await createAccount(t);

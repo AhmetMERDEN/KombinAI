@@ -103,6 +103,55 @@ denemeler de sayılır. Satır kilidi eşzamanlı isteklerin aynı hakkı kullan
 | `retryable` | Anahtar eksik, servis yanıt vermedi, isteği reddetti veya çıktı doğrulanamadı. |
 | `rate_limited` | Saatlik kota doldu. İlk denemenin üzerinden bir saat geçince tekrar deneyin. |
 
+## Kombin sıralama
+
+`npm run db:migrate` ile yerel kotayı ve sahiplik denetimini yükleyin.
+[rank-outfits](supabase/functions/rank-outfits/index.ts) fotoğraf analiziyle
+aynı sunucu anahtarını ve Gemini modelini kullanır. Gerçek model için yukarıdaki
+`--env-file` komutuyla işlevleri başlatın. İstekler ücretli olabilir.
+
+`POST /functions/v1/rank-outfits` için yayımlanabilir anahtarı, oturumun Bearer
+belirtecini ve `Content-Type: application/json` başlığını gönderin. Gövde en fazla
+16 KiB olabilir. Sürümü dolap görüntüsündeki metin biçiminde tutun.
+
+```json
+{
+  "version": "7",
+  "candidates": [
+    { "code": "C1", "garmentIds": ["cfe7317e-8294-44d7-9f0b-d0d2c59b753e"] }
+  ]
+}
+```
+
+Her istekte 1–24 aday, benzersiz `C1`–`C24` kodları ve aday başına 1–5 farklı
+parça kimliği kullanın. Sunucu etkin hesabı, sürümü ve tüm parçaların sahipliğini
+doğrular. Bir üst ve alt veya tek parça gerekir. Aynı kategoriden ikinci parça
+ve yalnız aksesuarıyla farklılaşan aday kabul edilmez.
+
+Hesap, sürüm ve sahiplik doğrulandığında sunucu bir kota hakkı ayırır.
+Bu aşamadan sonra kombin kurallarına uymayan bir istek de kotadan düşer.
+Örneğin yalnızca bir üst içeren aday 400 döndürür ve modele ulaşmaz.
+
+Sunucu eşlemeyi kendisi kurar. Modele yalnızca kod, kategori, renk ve biliniyorsa
+tür gider. Fotoğraf, serbest ad, hesap bilgisi, dolap sürümü ve kalıcı kimlikler
+gönderilmez. Model renk ve günlük stil uyumuna göre sıralar.
+[Yapılandırılmış çıktıda](https://ai.google.dev/gemini-api/docs/structured-output)
+kısa Türkçe gerekçeler arasından seçim yapar. Sunucu kodu ve gerekçeyi yeniden
+doğrular. Bilinmeyen kodları, tekrarları ve hatalı satırları eler.
+
+| HTTP | Yanıt ve istemci davranışı |
+| --- | --- |
+| 200 | `{"status":"ready","results":[{"code":"C1","reason":"Tek parça günlük bir görünüm sunuyor."}]}` için ilk üç geçerli kodu yalnız aynı isteğin adaylarıyla eşleyin. |
+| 200 | `{"status":"fallback"}` anahtar yoksa, model 8 saniyede yanıt vermezse, hata verirse veya geçerli sonuç kalmazsa döner. Güncel adaylarla temel öneriye geçin. |
+| 200 | `{"status":"rate_limited"}` hesabın son 60 dakikada 40 denemeyi kullandığını bildirir. Temel öneriye geçin. Başarısız model çağrıları sayılır. Fotoğraf kotası ayrıdır. |
+| 409 | Hesap etkin değil, sürüm değişti veya bir parça bu dolapta yok. Eski adayları bırakın ve dolabı yenileyin. Sunucu model çağrısından sonra da hesabı ve sürümü denetler. |
+| 400, 401, 405, 413, 415, 503 | Sırasıyla geçersiz istek, oturum, yöntem, gövde boyutu, içerik türü veya servis hatası. |
+
+İstemci seçim veya oturum değiştiğinde bekleyen yanıtı bırakmalıdır.
+`node --test tests/ranking.test.mjs` sağlayıcı isteklerini ve örnek yanıtları
+çevrimdışı sınar. `npm test` ayrıca yerel oturumları ve son kota hakkı için
+eşzamanlı istekleri sınar. Bu testler Gemini'ye istek göndermez.
+
 ## Fotoğrafı onaylama
 
 `npm run db:migrate` ile onay işlevlerini yükleyin. Başarılı analizde sunucu

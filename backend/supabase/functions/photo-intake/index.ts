@@ -1,39 +1,14 @@
-import { createClient } from 'npm:@supabase/supabase-js@2.49.8';
 import jpeg from 'npm:jpeg-js@0.4.4';
 import { isAnalysisOutput, type PhotoAnalysis } from '../_shared/domain.ts';
 import { analyzePhoto } from '../_shared/model.ts';
+import { authenticate, readBody, readJson, reject } from '../_shared/request.ts';
 
 const limit = 5 * 1024 * 1024;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-function reject(status: number) {
-  return new Response(null, { status });
-}
-
-async function readBody(request: Request, maxBytes: number) {
-  if (Number(request.headers.get('content-length')) > maxBytes) throw reject(413);
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  if (request.body) {
-    for await (const chunk of request.body) {
-      size += chunk.length;
-      if (size > maxBytes) throw reject(413);
-      chunks.push(chunk);
-    }
-  }
-  return size ? new Uint8Array(await new Blob(chunks).arrayBuffer()) : null;
-}
-
 async function readCorrections(request: Request) {
-  const bytes = await readBody(request, 2048);
-  if (!bytes) return null;
-  if (request.headers.get('content-type')?.split(';')[0] !== 'application/json') throw reject(415);
-  let labels;
-  try {
-    labels = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
-  } catch {
-    throw reject(400);
-  }
+  const labels = await readJson(request, 2048);
+  if (labels === undefined) return null;
   if (!isAnalysisOutput(labels) || labels.category === null) throw reject(400);
   return labels;
 }
@@ -66,13 +41,7 @@ async function hash(bytes: Uint8Array) {
 Deno.serve(async request => {
   try {
     if (request.method !== 'POST') return reject(405);
-    const token = request.headers.get('authorization')?.match(/^Bearer (\S+)$/i)?.[1];
-    if (!token) return reject(401);
-    const server = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
-      auth: { persistSession: false, autoRefreshToken: false },
-    });
-    const { data: { user }, error } = await server.auth.getUser(token);
-    if (error || !user) return reject(401);
+    const { server, user } = await authenticate(request);
 
     const query = new URL(request.url).searchParams;
     const draftId = query.get('draftId');
