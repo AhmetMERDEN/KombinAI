@@ -46,21 +46,35 @@ test('taslak yüklemesi tekil, hesaba bağlı ve bırakılana kadar tekrar edile
   assert.equal((await send(owner.headers, Buffer.alloc(5242881))).status, 413);
   assert.equal((await send(owner.headers)).status, 404);
   const responses = await Promise.all([send(owner.headers, jpeg), send(owner.headers, jpeg)]);
-  for (const response of responses) {
-    assert.equal(response.status, 200);
-    assert.equal((await response.json()).draftId, id);
-  }
   const rows = await api('/rest/v1/photo_drafts?id=eq.' + id, server);
   assert.equal(rows.length, 1);
   const [draft] = rows;
   try {
+    for (const response of responses) {
+      assert.equal(response.status, 200);
+      const result = await response.json();
+      assert.equal(result.draftId, id);
+      assert.equal(result.status, 'uploaded');
+      assert.equal(result.labels, undefined);
+    }
     assert.equal(Date.parse(draft.expires_at) - Date.parse(draft.created_at), 86400000);
     await expectPhoto(draft.photo_path, owner.headers);
     assert.equal((await send(other.headers, jpeg)).status, 404);
     const changed = Buffer.concat([jpeg.subarray(0, 2), Buffer.from([255, 254, 0, 3, 65]), jpeg.subarray(2)]);
     assert.equal((await send(owner.headers, changed)).status, 404);
     assert.equal((await send(other.headers, undefined, 'discard')).status, 404);
-    assert.equal((await send(owner.headers)).status, 200);
+    assert.equal((await (await send(owner.headers)).json()).status, 'uploaded');
+    const quota = '/rest/v1/photo_analysis_limits?account_id=eq.' + owner.id;
+    assert.deepEqual(await api(quota, server), []);
+    // Fill the quota before requesting analysis so tests never need a live provider.
+    await api('/rest/v1/photo_analysis_limits', server, 'POST', {
+      account_id: owner.id, attempts: Array(19).fill(new Date().toISOString()),
+    });
+    const take = () => api('/rest/v1/rpc/take_photo_analysis', server, 'POST', { owner_id: owner.id });
+    assert.deepEqual((await Promise.all([take(), take()])).sort(), [false, true]);
+    const limited = await send({ ...owner.headers, 'X-Photo-Analysis': 'openai' });
+    assert.equal((await limited.json()).status, 'rate_limited');
+    assert.deepEqual(await api('/rest/v1/garments?account_id=eq.' + owner.id, server), []);
     assert.equal((await send(owner.headers, undefined, 'discard')).status, 200);
     assert.equal((await send(owner.headers, undefined, 'discard')).status, 200);
     assert.equal((await send(owner.headers, jpeg)).status, 404);

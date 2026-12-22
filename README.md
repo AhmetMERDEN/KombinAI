@@ -100,11 +100,13 @@ hesapla giriş yaptığınızda önceki hesabın parçaları görünmemelidir.
 
 **Dolabım** ekranında **Parça ekle** ile [fotoğraf ekranını](frontend/src/wardrobe/PhotoIntakeScreen.tsx)
 açın. İlk kullanımda analiz ve saklama açıklaması görünür. **Anladım** seçimi
-cihazda hesap başına tutulur. Önizleme cihazda kalır. **Taslağı yükle**
-fotoğrafı özel alana gönderir. Bağlantı kesilirse aynı ekranda **Tekrar dene**
-aynı taslağı kullanır. **Vazgeç**, Android geri tuşu veya yeni bir seçim
+cihazda hesap başına tutulur. Önizleme cihazda kalır. **Analiz et** fotoğrafı
+özel alana yükler ve sunucuda [OpenAI analizini](backend/README.md#fotoğraf-analizi)
+başlatır. Başarılı sonuçta ad, kategori, renk ve tür otomatik görünür.
+Sunucuda model anahtarı yoksa analiz tamamlanamaz. **Tekrar dene** aynı
+taslağı kullanır. **Vazgeç**, Android geri tuşu veya yeni bir seçim
 taslağı bırakma isteği gönderir. Çevrimdışıyken sunucudaki taslağın erişimi
-en geç 24 saat sonunda kapanır. Bu adım analiz yapmaz ve dolaba parça eklemez.
+en geç 24 saat sonunda kapanır. Analiz dolaba parça eklemez.
 
 Kamera ve galeri seçimleri önizlemeden önce cihazda
 [JPEG'e dönüştürülür](frontend/src/wardrobe/preparePhoto.ts).

@@ -4,16 +4,24 @@ import * as storage from 'expo-secure-store';
 import { useEffect, useRef, useState } from 'react';
 import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import type { PhotoAnalysis } from '../../../backend/supabase/functions/_shared/domain';
 import type { Account } from '../../session';
+import { categoryNames, colorNames, subtypeNames } from './GarmentEditor';
 import { sendDraft } from './photoDraft';
 import { pickPhoto } from './photoPicker';
 
 const failed = 'Fotoğraf açılamadı. Tekrar çek veya başka bir fotoğraf seç.';
 const uploadFailed = 'Taslak yüklenemedi. Tekrar dene veya başka bir fotoğraf seç.';
+const analysisErrors = {
+  invalid_category: 'Geçerli bir kategori bulunamadı. Tekrar dene veya başka bir fotoğraf seç.',
+  needs_retake: 'Tek bir parça net görünmüyor. Daha aydınlık bir yerde yeniden çek veya tekrar dene.',
+  retryable: 'Analiz tamamlanamadı. Biraz sonra tekrar dene.',
+  rate_limited: 'Saatlik 20 analiz sınırına ulaştın. Daha sonra tekrar dene.',
+};
 
 function PhotoNotice({ userId }: { userId: string }) {
-  const key = `kombinai.photoNotice.v1.${userId}`;
-  const [visible, setVisible] = useState(false);
+  const key = `kombinai.photoNotice.v2.${userId}`;
+  const [visible, setVisible] = useState(true);
 
   useEffect(() => {
     storage.getItemAsync(key).then(value => setVisible(value !== 'seen')).catch(() => setVisible(true));
@@ -23,7 +31,7 @@ function PhotoNotice({ userId }: { userId: string }) {
   return (
     <View style={styles.notice}>
       <Text style={styles.body}>
-        Analize gönderdiğinde yapay zekâ fotoğraftan kıyafetin türünü ve rengini belirler.
+        Analiz et seçeneğiyle fotoğrafın OpenAI’a gönderilir. Yapay zekâ kıyafetin adını, kategorisini, rengini ve türünü önerir.
         Kaydetmediğin fotoğraf 24 saat taslak olarak saklanır. Kaydettiğin fotoğrafı yalnızca sen dolabında görebilirsin.
       </Text>
       <Pressable accessibilityRole="button" style={styles.link} onPress={() => {
@@ -41,7 +49,8 @@ export function PhotoIntakeScreen({ account, initialUri, initialFailure, onCance
 }) {
   const [uri, setUri] = useState(initialUri);
   const draftId = useRef<string | undefined>(undefined);
-  const [uploaded, setUploaded] = useState(false);
+  const [analysis, setAnalysis] = useState<PhotoAnalysis>();
+  const labels = analysis?.status === 'ready' ? analysis.labels : undefined;
   const [sending, setSending] = useState(false);
   const active = useRef(true);
   const [error, setError] = useState<string | undefined>(initialFailure ? failed : undefined);
@@ -55,7 +64,7 @@ export function PhotoIntakeScreen({ account, initialUri, initialFailure, onCance
   function discard() {
     const id = draftId.current;
     draftId.current = undefined;
-    setUploaded(false);
+    setAnalysis(undefined);
     // Offline drafts expire even when the discard request cannot reach the server.
     if (id) void account.run(() => sendDraft(account.session, id, 'discard'), () => {}).catch(() => {});
   }
@@ -78,8 +87,8 @@ export function PhotoIntakeScreen({ account, initialUri, initialFailure, onCance
     setError(undefined);
     try {
       const id = draftId.current ??= uuid.v4();
-      await account.run(() => sendDraft(account.session, id, 'analyze', uri), () => {
-        if (active.current && draftId.current === id) setUploaded(true);
+      await account.run(() => sendDraft(account.session, id, 'analyze', analysis ? undefined : uri), result => {
+        if (active.current && draftId.current === id) setAnalysis(result);
       });
     } catch {
       setError(uploadFailed);
@@ -132,14 +141,25 @@ export function PhotoIntakeScreen({ account, initialUri, initialFailure, onCance
           ) : (
             <Text style={styles.body}>Tek bir kıyafeti iyi ışıkta, tamamı görünecek şekilde fotoğrafla.</Text>
           )}
-          <Text style={styles.caption}>{uploaded ? 'Taslak yüklendi. 24 saat geçerli.' :
-            'Yüklemeyi seçtiğinde fotoğrafın 24 saat boyunca özel taslak olarak saklanır.'}</Text>
+          {labels && (
+            <View style={styles.notice}>
+              <Text accessibilityRole="header" style={styles.label}>{labels.name}</Text>
+              <Text style={styles.body}>
+                {categoryNames[labels.category]} · {colorNames[labels.color]} · {labels.subtype ? subtypeNames[labels.subtype] : 'Bilinmiyor'}
+              </Text>
+            </View>
+          )}
+          <Text style={styles.caption}>{analysis ? 'Taslak ilk yüklemeden itibaren 24 saat geçerli.' :
+            'Analiz için gönderdiğin fotoğraf 24 saat boyunca özel taslak olarak saklanır.'}</Text>
           <PhotoNotice userId={account.session.userId} />
           {error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
-          {uri && !uploaded && (
+          {!error && !sending && analysis && analysis.status !== 'ready' && (
+            <Text accessibilityRole="alert" style={styles.error}>{analysisErrors[analysis.status]}</Text>
+          )}
+          {uri && !labels && (
             <Pressable accessibilityRole="button" disabled={busy || sending} onPress={() => void upload()}
               style={styles.button}>
-              <Text style={styles.label}>{sending ? 'Yükleniyor…' : error === uploadFailed ? 'Tekrar dene' : 'Taslağı yükle'}</Text>
+              <Text style={styles.label}>{sending ? 'Analiz ediliyor…' : analysis || error === uploadFailed ? 'Tekrar dene' : 'Analiz et'}</Text>
             </Pressable>
           )}
           <Pressable accessibilityRole="button" disabled={busy || sending} onPress={() => void pick('camera')}

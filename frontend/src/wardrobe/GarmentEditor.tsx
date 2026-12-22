@@ -19,7 +19,7 @@ export const colorNames: Record<Color, string> = {
 };
 
 type Subtype = NonNullable<GarmentLabels['subtype']>;
-const subtypeNames: Record<Subtype, string> = {
+export const subtypeNames: Record<Subtype, string> = {
   tshirt: 'Tişört', shirt: 'Gömlek', blouse: 'Bluz', sweater: 'Kazak', hoodie: 'Kapüşonlu sweatshirt',
   trousers: 'Pantolon', jeans: 'Kot pantolon', shorts: 'Şort', skirt: 'Etek', dress: 'Elbise',
   jumpsuit: 'Tulum', jacket: 'Ceket', coat: 'Kaban', trench_coat: 'Trençkot', sneakers: 'Spor ayakkabı',
