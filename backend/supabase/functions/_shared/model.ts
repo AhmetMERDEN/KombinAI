@@ -20,15 +20,14 @@ Birden fazla parça varsa, görüntü belirsizse veya kategori saptanamıyorsa c
 alanlarına null, renge unknown ve ada "Belirsiz" yaz.`;
 
 function parseOutput(data: unknown): PhotoAnalysis {
-  if (!data || typeof data !== 'object' || !('status' in data) || data.status !== 'completed' ||
-      !('output' in data) || !Array.isArray(data.output)) return { status: 'retryable' };
-  const messages = data.output.filter((item: { type: string }) => item.type !== 'reasoning');
-  const [message] = messages;
-  if (messages.length !== 1 || message.type !== 'message' || message.status !== 'completed' ||
-      !Array.isArray(message.content) || message.content.length !== 1 ||
-      message.content[0].type !== 'output_text') return { status: 'retryable' };
+  if (!data || typeof data !== 'object' || !('candidates' in data) ||
+      !Array.isArray(data.candidates) || data.candidates.length !== 1) return { status: 'retryable' };
+  const [candidate] = data.candidates;
+  const parts = candidate?.content?.parts;
+  if (candidate?.finishReason !== 'STOP' || !Array.isArray(parts) || parts.length !== 1 ||
+      parts[0]?.thought || typeof parts[0]?.text !== 'string') return { status: 'retryable' };
 
-  const labels = JSON.parse(message.content[0].text);
+  const labels = JSON.parse(parts[0].text);
   if (labels?.category != null && !isCategory(labels.category)) return { status: 'invalid_category' };
   if (!isAnalysisOutput(labels)) return { status: 'retryable' };
   return labels.category === null ? { status: 'needs_retake' } : { status: 'ready', labels };
@@ -36,20 +35,24 @@ function parseOutput(data: unknown): PhotoAnalysis {
 
 export async function analyzePhoto(jpeg: Uint8Array, apiKey: string | undefined,
   fetcher = fetch): Promise<PhotoAnalysis> {
-  if (!apiKey) return { status: 'retryable' };
+  if (!apiKey?.trim()) return { status: 'retryable' };
   try {
-    // https://developers.openai.com/api/docs/guides/structured-outputs
-    const response = await fetcher('https://api.openai.com/v1/responses', {
+    // https://ai.google.dev/api/generate-content
+    const url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent';
+    const response = await fetcher(url, {
       method: 'POST',
-      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+      headers: { 'x-goog-api-key': apiKey.trim(), 'Content-Type': 'application/json' },
       redirect: 'error',
       signal: AbortSignal.timeout(20000),
       body: JSON.stringify({
-        model: 'gpt-5.4-mini-2026-03-17', store: false, max_output_tokens: 256, instructions,
-        input: [{ role: 'user', content: [{
-          type: 'input_image', image_url: `data:image/jpeg;base64,${Buffer.from(jpeg).toString('base64')}`, detail: 'auto',
+        systemInstruction: { parts: [{ text: instructions }] },
+        contents: [{ role: 'user', parts: [{
+          inlineData: { mimeType: 'image/jpeg', data: Buffer.from(jpeg).toString('base64') },
         }] }],
-        text: { format: { type: 'json_schema', name: 'garment', strict: true, schema } },
+        generationConfig: {
+          responseMimeType: 'application/json', responseJsonSchema: schema,
+          maxOutputTokens: 512, thinkingConfig: { thinkingLevel: 'MINIMAL' },
+        },
       }),
     });
     if (!response.ok) return { status: 'retryable' };

@@ -42,7 +42,7 @@ test('kesintide aynı taslağı tekrar gönderir, vazgeçince bırakır', async 
   send.mockResolvedValueOnce({ ok: true, json: async () => ({ draftId, status: 'ready', labels }) } as Response);
   await press('Tekrar dene');
   expect(send.mock.calls[1][0]).toBe(endpoint);
-  expect(send.mock.calls[1][1]?.headers).toMatchObject({ 'X-Photo-Analysis': 'openai' });
+  expect(send.mock.calls[1][1]?.headers).toMatchObject({ 'X-Photo-Analysis': 'gemini' });
   expect(screen.getByText('Mavi gömlek')).toBeOnTheScreen();
   expect(screen.getByText(/Üst.*Mavi.*Gömlek/)).toBeOnTheScreen();
   send.mockResolvedValueOnce({ ok: true, json: async () => ({ draftId, status: 'discarded' }) } as Response);
@@ -66,6 +66,7 @@ test.each([
   } as Response));
   await press('Analiz et');
   expect(screen.getByRole('alert')).toHaveTextContent(message);
+  expect(screen.queryByRole('button', { name: 'Dolaba kaydet' })).toBeNull();
   expect(screen.queryByText('Kazak')).toBeNull();
   await press('Tekrar dene');
   expect(send.mock.calls[1][0]).toEqual(send.mock.calls[0][0]);
@@ -74,6 +75,83 @@ test.each([
   expect(screen.getByText(/Üst.*Bilinmiyor.*Bilinmiyor/)).toBeOnTheScreen();
   await press('Galeriden seç');
   expect(screen.queryByText('Kazak')).toBeNull();
+});
+
+const sweater = { name: 'Kazak', category: 'top', color: 'unknown', subtype: null } as const;
+
+async function analyzeSweater(source = 'Galeriden seç') {
+  const picker = source === 'Fotoğraf çek' ? camera : gallery;
+  picker.mockResolvedValueOnce(photo(first));
+  const account = await open();
+  await press(source);
+  const send = jest.mocked(globalThis.fetch);
+  send.mockImplementationOnce(async url => ({
+    ok: true, json: async () => ({
+      draftId: String(url).split('draftId=')[1], status: 'ready', labels: sweater,
+    }),
+  } as Response));
+  await press('Analiz et');
+  const endpoint = String(send.mock.calls[0][0]).replace('action=analyze', 'action=confirm');
+  return { account, send, endpoint, draftId: endpoint.split('draftId=')[1] };
+}
+
+test.each(['Galeriden seç', 'Fotoğraf çek'])('%s ile çift dokunuşta bir kez onaylar, bilinmeyen renk ve türle dolabı yeniler', async source => {
+  const { account, send, endpoint, draftId } = await analyzeSweater(source);
+  const garment = { ...sweater, id: '2', photoPath: 'sweater.jpg', updatedAt: '2026-12-22T10:00:00Z' };
+  jest.mocked(getWardrobe).mockResolvedValueOnce({ version: '2', garments: [garment] });
+  jest.mocked(account.loadPhoto).mockImplementation(async (_, show) => show(Uint8Array.of(1)));
+  let finish!: () => void;
+  send.mockImplementationOnce(() => new Promise(resolve => {
+    finish = () => resolve({ ok: true, json: async () => ({ status: 'confirmed', draftId, garment }) } as Response);
+  }));
+  const button = screen.getByRole('button', { name: 'Dolaba kaydet' });
+  await fireEvent.press(button);
+  await fireEvent.press(button);
+  expect(send).toHaveBeenCalledTimes(2);
+  expect(send.mock.calls[1][0]).toBe(endpoint);
+  expect(send.mock.calls[1][1]?.body).toBeUndefined();
+  expect(screen.getByRole('button', { name: 'Vazgeç' })).toBeDisabled();
+  await act(async () => finish());
+  expect(screen.getByLabelText('Kazak fotoğrafı')).toHaveProp('source', { uri: firstPreview });
+  expect(account.cache.items).toEqual([garment]);
+  expect(send).toHaveBeenCalledTimes(2);
+});
+
+test('süresi geçen taslak yerine yeni kimlikle yeniden analiz başlatır', async () => {
+  const { send, draftId } = await analyzeSweater();
+  send.mockResolvedValueOnce({ ok: false, status: 404 } as Response);
+  await press('Dolaba kaydet');
+  expect(screen.getByRole('alert')).toHaveTextContent(/yeniden analiz/i);
+  expect(screen.queryByRole('button', { name: 'Dolaba kaydet' })).toBeNull();
+  send.mockRejectedValueOnce(new Error());
+  await press('Analiz et');
+  expect(String(send.mock.calls[2][0])).not.toContain(draftId);
+  expect(send.mock.calls[2][1]?.body).toBeDefined();
+});
+
+test('düzeltmeleri korur, yanıt kaybolunca aynı taslağı fotoğrafsız yeniden onaylar', async () => {
+  const { send, endpoint } = await analyzeSweater();
+  await press('Düzelt');
+  await fireEvent.changeText(screen.getByLabelText('Parça adı'), ' ');
+  expect(screen.getByRole('button', { name: 'Dolaba kaydet' })).toBeDisabled();
+  await fireEvent.changeText(screen.getByLabelText('Parça adı'), ' Mavi ceket ');
+  await press('Kategori, Üst');
+  await press('Dış giyim');
+  await press('Tür, Bilinmiyor');
+  await press('Ceket');
+  await press('Renk, Bilinmiyor');
+  await press('Mavi');
+  send.mockRejectedValueOnce(new Error()).mockRejectedValueOnce(new Error());
+  await press('Dolaba kaydet');
+  expect(screen.getByRole('alert')).toHaveTextContent(/kaydedilemedi/i);
+  await press('Dolaba kaydet');
+  for (const [url, init] of send.mock.calls.slice(1)) {
+    expect(url).toBe(endpoint);
+    expect(JSON.parse(String(init?.body))).toEqual({
+      name: 'Mavi ceket', category: 'outerwear', color: 'blue', subtype: 'jacket',
+    });
+  }
+  expect(send).toHaveBeenCalledTimes(3);
 });
 
 const camera = jest.mocked(picker.launchCameraAsync);
@@ -125,8 +203,10 @@ async function open(userId = 'a') {
 }
 
 test('ilk kullanım açıklamasını yalnızca ilgili hesap kapatır', async () => {
+  await storage.setItemAsync('kombinai.photoNotice.v2.a', 'seen');
   jest.mocked(getWardrobe).mockResolvedValue({ version: '0', garments: [] });
   await open();
+  expect(screen.getByText(/Google Gemini/)).toBeOnTheScreen();
   expect(screen.getByText(/yapay zekâ/i)).toHaveTextContent(/saklanır/);
   await press('Anladım');
   await press('Vazgeç');

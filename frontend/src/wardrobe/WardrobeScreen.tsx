@@ -154,7 +154,7 @@ export function WardrobeScreen({ account, onLogout }: { account: Account; onLogo
       </View>
       {selected && <GarmentEditor {...selected} account={account} onCancel={() => setSelected(undefined)} onSaved={reload} />}
       {intake && <PhotoIntakeScreen account={account} initialUri={intake.uri} initialFailure={intake.failed}
-        onCancel={() => setIntake(undefined)} />}
+        onCancel={() => setIntake(undefined)} onSaved={() => { setIntake(undefined); reload(); }} />}
     </View>
   );
 }

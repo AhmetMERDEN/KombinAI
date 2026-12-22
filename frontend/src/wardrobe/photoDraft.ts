@@ -1,12 +1,16 @@
 import { toByteArray } from 'base64-js';
 
-import { isAnalysisOutput, type PhotoAnalysis } from '../../../backend/supabase/functions/_shared/domain';
+import { isAnalysisOutput, type GarmentLabels, type PhotoAnalysis } from '../../../backend/supabase/functions/_shared/domain';
 import type { Session } from '../../auth';
 import { key, url } from '../../supabaseConfig';
 
+export class DraftUnavailable extends Error {}
+
 export function sendDraft(session: Session, draftId: string, action: 'analyze', uri?: string): Promise<PhotoAnalysis>;
 export function sendDraft(session: Session, draftId: string, action: 'discard'): Promise<void>;
-export async function sendDraft(session: Session, draftId: string, action: 'analyze' | 'discard', uri?: string):
+export function sendDraft(session: Session, draftId: string, action: 'confirm', corrections?: GarmentLabels): Promise<void>;
+export async function sendDraft(session: Session, draftId: string, action: 'analyze' | 'discard' | 'confirm',
+  payload?: string | GarmentLabels):
   Promise<PhotoAnalysis | void> {
   if (!key || !url || Date.now() >= session.expiresAt) throw new Error();
   const controller = new AbortController();
@@ -17,16 +21,24 @@ export async function sendDraft(session: Session, draftId: string, action: 'anal
     const response = await fetch(endpoint, {
       method: 'POST',
       headers: {
-        apikey: key, Authorization: `Bearer ${session.accessToken}`, 'Content-Type': 'image/jpeg',
-        ...(action === 'analyze' && { 'X-Photo-Analysis': 'openai' }),
+        apikey: key, Authorization: `Bearer ${session.accessToken}`,
+        'Content-Type': action === 'confirm' ? 'application/json' : 'image/jpeg',
+        ...(action === 'analyze' && { 'X-Photo-Analysis': 'gemini' }),
       },
-      body: uri ? toByteArray(uri.slice('data:image/jpeg;base64,'.length)).buffer as ArrayBuffer : undefined,
+      body: typeof payload === 'string'
+        ? toByteArray(payload.slice('data:image/jpeg;base64,'.length)).buffer as ArrayBuffer
+        : JSON.stringify(payload),
       signal: controller.signal,
     });
     if (action === 'discard' && response.status === 404) return;
+    if (action === 'confirm' && response.status === 404) throw new DraftUnavailable();
     if (!response.ok) throw new Error();
     const data = await response.json();
     if (data.draftId !== draftId) throw new Error();
+    if (action === 'confirm') {
+      if (data.status !== 'confirmed' || !data.garment?.id) throw new Error();
+      return;
+    }
     if (action === 'discard') {
       if (data.status !== 'discarded') throw new Error();
       return;
