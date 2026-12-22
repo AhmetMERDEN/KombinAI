@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, userEvent } from '@testing-library/react-native';
 
 import App from '../App';
 import * as storage from 'expo-secure-store';
@@ -54,6 +54,86 @@ const item = {
 };
 const owner = { ...session, userId: ownerId };
 const wardrobe = { id: ownerId, version: '1', garments: [item] };
+const dress = { ...item, name: 'Elbise', category: 'one_piece', subtype: 'dress' };
+
+test('yenilemede bağlantı kesilirse son dolap sürümünü kullanır, çıkıştan sonra yeni hesaba taşımaz', async () => {
+  saved = JSON.stringify(owner);
+  request.mockResolvedValueOnce(response([{ ...wardrobe, garments: [dress] }])).mockResolvedValueOnce(photo)
+    .mockRejectedValue(new TypeError('offline'));
+  await render(<App />);
+  await userEvent.setup().pullToRefresh(screen.getByTestId('wardrobe-list'));
+  expect(screen.getByText(/Son yüklenen dolap/)).toBeOnTheScreen();
+  await press('Kombin öner');
+  expect(JSON.parse(request.mock.calls[3][1].body).version).toBe('1');
+  expect(screen.getByText('Temel öneri')).toBeOnTheScreen();
+  expect(screen.getByLabelText('Elbise fotoğrafı')).toHaveProp('source', { uri: 'data:image/jpeg;base64,/9j/2Q==' });
+  await press('Dolaba dön');
+  await press('Çıkış yap');
+  request.mockResolvedValueOnce(response())
+    .mockResolvedValueOnce(response({ user: { id: item.id }, access_token: 'other', expires_in: 3600 }));
+  await enter('E-posta adresi', email);
+  await press('Kod gönder');
+  await enter('Doğrulama kodu', '123456');
+  await press('Doğrula');
+  expect(screen.getByText('Dolabın yüklenemedi.')).toBeOnTheScreen();
+  expect(screen.queryByLabelText('Elbise fotoğrafı')).toBeNull();
+  expect(screen.queryByText('Temel öneri')).toBeNull();
+  expect(screen.queryByText('Kombin öner')).toBeNull();
+});
+
+test('sürüm çakışmasından sonra yenileme başarısızsa eski dolaba dönmez', async () => {
+  saved = JSON.stringify(owner);
+  request.mockResolvedValueOnce(response([{ ...wardrobe, garments: [dress] }])).mockResolvedValueOnce(photo)
+    .mockResolvedValueOnce(response({}, 409)).mockRejectedValue(new TypeError('offline'));
+  await render(<App />);
+  await press('Kombin öner');
+  expect(screen.getByText('Dolabın yüklenemedi.')).toBeOnTheScreen();
+  expect(screen.queryByText('Elbise')).toBeNull();
+});
+
+test('dolap erişimi reddedildiğinde önbelleği tekrar denemede de göstermez', async () => {
+  saved = JSON.stringify(owner);
+  request.mockResolvedValueOnce(response([wardrobe])).mockResolvedValueOnce(photo)
+    .mockResolvedValueOnce(response({}, 403)).mockRejectedValue(new TypeError('offline'));
+  await render(<App />);
+  await userEvent.setup().pullToRefresh(screen.getByTestId('wardrobe-list'));
+  await press('Tekrar dene');
+  expect(screen.queryByText('Gömlek')).toBeNull();
+  expect(screen.queryByText('Kombin öner')).toBeNull();
+});
+
+test('dolap yanıtı okunurken bağlantı koparsa son doğrulanan sürümü gösterir', async () => {
+  saved = JSON.stringify(owner);
+  request.mockResolvedValueOnce(response([wardrobe])).mockResolvedValueOnce(photo)
+    .mockResolvedValueOnce({ ok: true, json: async () => { throw new TypeError('offline'); } });
+  await render(<App />);
+  await userEvent.setup().pullToRefresh(screen.getByTestId('wardrobe-list'));
+  expect(screen.getByText('Gömlek')).toBeOnTheScreen();
+  expect(screen.getByText(/Son yüklenen dolap/)).toBeOnTheScreen();
+});
+
+test('fotoğrafı indiremese de temel öneride parça adını gösterir', async () => {
+  saved = JSON.stringify(owner);
+  request.mockResolvedValueOnce(response([{ ...wardrobe, garments: [dress] }]))
+    .mockRejectedValue(new TypeError('offline'));
+  await render(<App />);
+  await press('Kombin öner');
+  expect(screen.getByText('Temel öneri')).toBeOnTheScreen();
+  expect(screen.getByText('Elbise')).toBeOnTheScreen();
+  expect(screen.getByText('Fotoğraf yüklenemedi')).toBeOnTheScreen();
+});
+
+test('görüntülenemeyen fotoğrafı önbellekten çıkarır ve yenilemede yeniden indirir', async () => {
+  saved = JSON.stringify(owner);
+  request.mockResolvedValueOnce(response([wardrobe])).mockResolvedValueOnce(photo)
+    .mockResolvedValueOnce(response([wardrobe]))
+    .mockResolvedValueOnce({ ...photo, arrayBuffer: async () => Uint8Array.of(1).buffer });
+  await render(<App />);
+  await fireEvent(screen.getByLabelText('Gömlek fotoğrafı'), 'error');
+  expect(screen.getByText('Fotoğraf yüklenemedi')).toBeOnTheScreen();
+  await userEvent.setup().pullToRefresh(screen.getByTestId('wardrobe-list'));
+  expect(screen.getByLabelText('Gömlek fotoğrafı')).toHaveProp('source', { uri: 'data:image/jpeg;base64,AQ==' });
+});
 
 test('dolap yüklenirken, hata verdiğinde ve boşken doğru durumu gösterir', async () => {
   saved = JSON.stringify(owner);
@@ -176,7 +256,7 @@ test('fotoğrafı etkin hesabın oturumuyla indirir ve çıkışta temizler', as
     expect.objectContaining({ headers: expect.objectContaining({ apikey: 'test-key', Authorization: 'Bearer test' }) }),
   );
   expect(show).toHaveBeenCalledWith(bytes);
-  expect(account.cache.photos).toEqual([bytes]);
+  expect(account.cache.photos?.get(path)).toEqual(bytes);
   account.close();
   expect(account.cache.photos).toBeUndefined();
 });
@@ -192,6 +272,16 @@ test('başka hesap, geçersiz yol ve kapalı oturum için istek göndermez', asy
   account.close();
   await account.loadPhoto(path, jest.fn());
   expect(request).not.toHaveBeenCalled();
+});
+
+test('fotoğraf önbelleği 24 MiB sınırında en son kullanılanları tutar', async () => {
+  const account = new Account(owner);
+  const buffer = new ArrayBuffer(5 * 1024 * 1024);
+  request.mockResolvedValue({ ...photo, arrayBuffer: async () => buffer });
+  const paths = [1, 2, 3, 4, 5].map(n => path.replace('1.jpg', n + '.jpg'));
+  for (const index of [0, 1, 2, 3, 0, 4]) await account.loadPhoto(paths[index], jest.fn());
+  expect(request).toHaveBeenCalledTimes(5);
+  expect([...account.cache.photos!.keys()]).toEqual([paths[2], paths[3], paths[0], paths[4]]);
 });
 
 test('JPEG olmayan yanıtı fotoğraf olarak saklamaz', async () => {
@@ -281,19 +371,21 @@ test('silme hatasında dolabı kapatır ve çıkışın tekrar denenmesini sağl
 
 test('çıkış dört önbelleği boşaltır ve geciken sonuç yeni oturuma ulaşmaz', async () => {
   const a = new Account(session);
-  for (const name of ['items', 'photos', 'favorites', 'suggestions'] as const) {
-    await a.load(name, async () => ['a']);
-  }
-  expect(a.cache.items).toEqual(['a']);
+  const snapshot = { version: '1', garments: [] };
+  await a.load('wardrobe', async () => snapshot);
+  await a.load('photos', async () => new Map([[path, bytes]]));
+  await a.load('favorites', async () => ['a']);
+  await a.load('suggestions', async () => ['a']);
+  expect(a.cache.wardrobe).toEqual(snapshot);
   const show = jest.fn();
-  const late = a.load('items', async () => ['late'], show);
+  const late = a.load('wardrobe', async () => snapshot, show);
   a.close();
   const b = new Account({ ...session, userId: 'b' });
-  await b.load('items', async () => ['b'], show);
+  await b.load('wardrobe', async () => ({ version: '2', garments: [] }), show);
   await late;
-  expect(show.mock.calls).toEqual([[['b']]]);
+  expect(show.mock.calls).toEqual([[{ version: '2', garments: [] }]]);
   expect(a.cache).toEqual({});
-  expect(b.cache).toEqual({ items: ['b'] });
+  expect(b.cache).toEqual({ wardrobe: { version: '2', garments: [] } });
 });
 
 test('geçersiz adresi göndermeden düzeltme ister', async () => {

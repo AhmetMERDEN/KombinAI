@@ -21,6 +21,11 @@ export function OutfitScreen({ account, snapshot, anchorId, onClose, onAdd, onSt
   const [attempt, setAttempt] = useState(0);
   const anchor = snapshot.garments.find(item => item.id === anchorId);
 
+  function retry() {
+    setResult(undefined);
+    setAttempt(value => value + 1);
+  }
+
   useEffect(() => {
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
       onClose();
@@ -64,7 +69,18 @@ export function OutfitScreen({ account, snapshot, anchorId, onClose, onAdd, onSt
               <Text accessibilityLiveRegion="polite" style={styles.body}>Kombinlerin hazırlanıyor…</Text>
             </View>
           )}
-          {result?.status === 'ready' && result.outfits.map(({ code, garments, reason }, index) => (
+          {result && 'outfits' in result && result.status !== 'ready' && (
+            <View style={styles.notice}>
+              <Text accessibilityLiveRegion="polite" style={styles.heading}>Temel öneri</Text>
+              <Text style={styles.body}>{result.status === 'rate_limited'
+                ? 'Saatlik öneri sınırına ulaştın. Daha sonra tekrar dene.'
+                : 'Kombinleri cihazında renk uyumuna göre sıraladık.'}</Text>
+              <Pressable accessibilityRole="button" style={styles.retry} onPress={retry}>
+                <Text style={styles.link}>Tekrar dene</Text>
+              </Pressable>
+            </View>
+          )}
+          {result && 'outfits' in result && result.outfits.map(({ code, garments, reason }, index) => (
             <View key={code} testID={`outfit-${index + 1}`} style={styles.card}>
               <Text accessibilityRole="header" style={styles.heading}>{index + 1}. kombin</Text>
               <View style={styles.pieces}>
@@ -85,14 +101,10 @@ export function OutfitScreen({ account, snapshot, anchorId, onClose, onAdd, onSt
               </Pressable>
             </View>
           )}
-          {result?.status === 'rate_limited' && (
-            <Text accessibilityRole="alert" style={styles.body}>Saatlik öneri sınırına ulaştın. Daha sonra tekrar dene.</Text>
-          )}
           {result?.status === 'failed' && (
             <View style={styles.card}>
               <Text accessibilityRole="alert" style={styles.body}>Kombin önerileri alınamadı.</Text>
-              <Pressable accessibilityRole="button" style={styles.button}
-                onPress={() => { setResult(undefined); setAttempt(value => value + 1); }}>
+              <Pressable accessibilityRole="button" style={styles.button} onPress={retry}>
                 <Text style={styles.label}>Tekrar dene</Text>
               </Pressable>
             </View>
@@ -113,6 +125,8 @@ const styles = StyleSheet.create({
   caption: { color: '#58665C', fontSize: 16, marginTop: 6 },
   card: { backgroundColor: '#FFFFFF', borderRadius: 16, padding: 16, borderColor: '#DEDFD7', borderWidth: 1, gap: 16 },
   heading: { color: '#344E41', fontSize: 18, fontWeight: '600' },
+  notice: { backgroundColor: '#E6EDE3', borderRadius: 16, padding: 16, paddingBottom: 4, gap: 6 },
+  retry: { minHeight: 44, alignSelf: 'flex-start', justifyContent: 'center' },
   pieces: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', columnGap: '3%', rowGap: 12 },
   body: { color: '#20241F', fontSize: 17, lineHeight: 24 },
   button: { minHeight: 52, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: '#344E41' },

@@ -113,7 +113,7 @@ test.each(['Galeriden seç', 'Fotoğraf çek'])('%s ile çift dokunuşta bir kez
   expect(screen.getByRole('button', { name: 'Vazgeç' })).toBeDisabled();
   await act(async () => finish());
   expect(screen.getByLabelText('Kazak fotoğrafı')).toHaveProp('source', { uri: firstPreview });
-  expect(account.cache.items).toEqual([garment]);
+  expect(account.cache.wardrobe).toEqual({ version: '2', garments: [garment] });
   expect(send).toHaveBeenCalledTimes(2);
 });
 

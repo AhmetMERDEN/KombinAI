@@ -158,6 +158,73 @@ test('kaydedilmemiş değişikliklerle öneri istemez, geçersiz sıralamada yen
   rank.mockResolvedValueOnce(response({ status: 'ready', results: [{ code: 'C2', reason }] }));
   await press('Kombin öner');
   expect(screen.queryByText(reason)).toBeNull();
+  expect(screen.getByText('Temel öneri')).toBeOnTheScreen();
+  expect(screen.getByText('Elbise')).toBeOnTheScreen();
   await press('Tekrar dene');
   expect(screen.getByText(reason)).toBeOnTheScreen();
+  expect(screen.queryByText('Temel öneri')).toBeNull();
+});
+
+test('çevrimdışıyken seçimi korur, renk uyumuna göre ilk üç adayı kayıtlı fotoğraflarla gösterir', async () => {
+  await open(shirt, { ...jeans, color: 'red' }, { ...garment(6, 'Etek', 'bottom'), color: 'beige' },
+    garment(7, 'Şort', 'bottom'), { ...garment(8, 'Tayt', 'bottom'), color: 'unknown' }, dress);
+  await press('Gömlek');
+  globalThis.fetch = jest.fn().mockRejectedValue(new TypeError('offline'));
+  await press('Bu parçayla kombin öner');
+  expect(screen.getByText('Temel öneri')).toBeOnTheScreen();
+  expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+  for (const [index, name] of ['Şort', 'Etek', 'Kot'].entries()) {
+    const card = within(screen.getByTestId(`outfit-${index + 1}`));
+    expect(card.getByLabelText('Gömlek fotoğrafı')).toHaveProp('source', { uri: 'data:image/jpeg;base64,AQ==' });
+    expect(card.getByLabelText(`${name} fotoğrafı`)).toBeOnTheScreen();
+  }
+  expect(screen.queryByText(/Elbise|Tayt|4\. kombin/)).toBeNull();
+});
+
+test.each([
+  response({ status: 'fallback' }), response({ status: 'rate_limited' }),
+  response({}, 503), response(null), response({ status: 'ready', results: [] }), response({ status: 'failed' }),
+  { ok: true, json: async () => { throw new SyntaxError(); } },
+])('model sonucu yoksa bilinmeyen renkte de temel öneri sunar (%#)', async reply => {
+  await open({ ...dress, color: 'unknown' });
+  rank.mockResolvedValueOnce(reply);
+  await press('Kombin öner');
+  expect(screen.getByText('Temel öneri')).toBeOnTheScreen();
+  expect(screen.getByText('Elbise')).toBeOnTheScreen();
+  expect(screen.getByRole('button', { name: 'Tekrar dene' })).toBeOnTheScreen();
+});
+
+test('istemci süresi dolunca temel öneri gösterir ve geç gelen yanıtı yok sayar', async () => {
+  jest.useFakeTimers();
+  try {
+    await open(dress);
+    let finish!: () => void;
+    rank.mockReturnValueOnce(new Promise(resolve => { finish = () => resolve(response(single)); }));
+    await press('Kombin öner');
+    await act(async () => { jest.advanceTimersByTime(15000); });
+    expect(rank.mock.calls[0][1].signal.aborted).toBe(true);
+    expect(screen.getByText('Temel öneri')).toBeOnTheScreen();
+    await act(async () => finish());
+    expect(screen.queryByText(reason)).toBeNull();
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test('yetkisiz isteği temel öneriye dönüştürmez', async () => {
+  await open(dress);
+  rank.mockResolvedValueOnce(response({}, 401));
+  await press('Kombin öner');
+  expect(screen.getByText('Kombin önerileri alınamadı.')).toBeOnTheScreen();
+  expect(screen.queryByText('Temel öneri')).toBeNull();
+});
+
+test('aksesuarın rengi bilinmiyorsa üst ve altın renklerini karşılaştırır', async () => {
+  await open(shirt, { ...jeans, color: 'red' }, { ...garment(6, 'Etek', 'bottom'), color: 'gray' },
+    { ...garment(7, 'Çanta', 'accessory'), color: 'unknown' });
+  rank.mockResolvedValueOnce(response({ status: 'fallback' }));
+  await press('Kombin öner');
+  const first = within(screen.getByTestId('outfit-1'));
+  expect(first.getByText('Etek')).toBeOnTheScreen();
+  expect(first.getByText('Çanta')).toBeOnTheScreen();
 });

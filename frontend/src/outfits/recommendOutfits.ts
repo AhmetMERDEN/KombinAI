@@ -1,5 +1,5 @@
 import type {
-  Category, Garment, RankingRequest, WardrobeSnapshot,
+  Category, Color, Garment, RankingRequest, WardrobeSnapshot,
 } from '../../../backend/supabase/functions/_shared/domain';
 import type { Session } from '../../auth';
 import { key, url } from '../../supabaseConfig';
@@ -7,40 +7,76 @@ import { buildCandidates } from './buildCandidates';
 
 type Outfit = { code: string; reason: string; garments: Garment[] };
 export type Recommendation =
-  | { status: 'ready'; outfits: Outfit[] }
+  | { status: 'ready' | 'basic' | 'rate_limited'; outfits: Outfit[] }
   | { status: 'missing'; missing: Category[] }
-  | { status: 'stale' | 'failed' | 'rate_limited' };
+  | { status: 'stale' | 'failed' };
 
-export async function recommendOutfits(session: Session, snapshot: WardrobeSnapshot,
-  anchorId: string | undefined, signal: AbortSignal): Promise<Recommendation> {
-  const { candidates, missing } = buildCandidates(snapshot.garments, anchorId);
-  if (missing.length) return { status: 'missing', missing };
-  if (!candidates.length) return { status: 'stale' };
-  if (!url || !key || !session.accessToken || Date.now() >= session.expiresAt) throw new Error();
+const neutrals = new Set<Color>(['black', 'white', 'gray', 'beige', 'brown']);
 
-  const body: RankingRequest = { version: snapshot.version, candidates };
+function colorMatch(garments: Garment[]) {
+  const known = garments.map(item => item.color).filter(color => color !== 'unknown' && color !== 'multicolor');
+  if (known.length < 2) {
+    const reason = garments.some(item => item.category === 'one_piece')
+      ? 'Tek parça, kombinin temelini oluşturuyor.' : 'Üst ve alt parçayı birlikte giyebilirsin.';
+    return { score: 0, reason };
+  }
+  const palette = new Set(known);
+  if (palette.size === 1) return { score: 3, reason: 'Aynı rengin tekrarı görünümü sade tutuyor.' };
+  const accents = [...palette].filter(color => !neutrals.has(color));
+  if (!accents.length) return { score: 2, reason: 'Nötr tonlar sade bir bütünlük sağlıyor.' };
+  if (accents.length === 1) return { score: 2, reason: 'Nötr tonlar diğer rengi öne çıkarıyor.' };
+  return { score: 1, reason: 'Farklı renkler kombine hareket katıyor.' };
+}
+
+async function requestRanking(session: Session, body: RankingRequest, signal: AbortSignal) {
+  if (!url || !key) return null;
   const response = await fetch(`${url.replace(/\/$/, '')}/functions/v1/rank-outfits`, {
     method: 'POST',
     headers: { apikey: key, Authorization: `Bearer ${session.accessToken}`, 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
     signal,
   });
-  if (response.status === 409) return { status: 'stale' };
-  if (!response.ok) throw new Error();
-  const ranking = await response.json();
-  if (ranking?.status === 'rate_limited') return { status: 'rate_limited' };
-  if (ranking?.status !== 'ready' || !Array.isArray(ranking.results)) return { status: 'failed' };
+  if (response.status === 409) return { error: 'stale' } as const;
+  if (response.status === 429) return { ranking: { status: 'rate_limited' } };
+  if (response.status >= 500 || response.status === 408) return null;
+  if (!response.ok) return { error: 'failed' } as const;
+  return { ranking: await response.json() };
+}
+
+export async function recommendOutfits(session: Session, snapshot: WardrobeSnapshot,
+  anchorId: string | undefined, signal: AbortSignal): Promise<Recommendation> {
+  const { candidates, missing } = buildCandidates(snapshot.garments, anchorId);
+  if (missing.length) return { status: 'missing', missing };
+  if (!candidates.length) return { status: 'stale' };
+  if (!session.accessToken || Date.now() >= session.expiresAt) throw new Error();
+
+  const body: RankingRequest = { version: snapshot.version, candidates };
+  // Some transports don't settle fetch or response.json() when the request is aborted.
+  const aborted = new Promise<null>(resolve => {
+    signal.addEventListener('abort', () => resolve(null), { once: true });
+  });
+  const response = await Promise.race([requestRanking(session, body, signal), aborted]).catch(() => null);
+  if (response?.error) return { status: response.error };
+  const ranking = response?.ranking;
 
   // Codes are local to this request. Only the wardrobe supplies garments and photo paths.
   const byId = new Map(snapshot.garments.map(item => [item.id, item]));
   const remaining = new Map(candidates.map(candidate => [candidate.code, candidate.garmentIds]));
   const outfits: Outfit[] = [];
-  for (const row of ranking.results) {
+  const results = ranking?.status === 'ready' && Array.isArray(ranking.results) ? ranking.results : [];
+  for (const row of results) {
     const ids = remaining.get(row?.code);
     if (!ids || typeof row.reason !== 'string' || !row.reason.trim() || row.reason.length > 160) continue;
     remaining.delete(row.code);
     outfits.push({ code: row.code, reason: row.reason.trim(), garments: ids.map(id => byId.get(id)!) });
     if (outfits.length === 3) break;
   }
-  return outfits.length ? { status: 'ready', outfits } : { status: 'failed' };
+  if (outfits.length) return { status: 'ready', outfits };
+
+  const basic = candidates.map(({ code, garmentIds }) => {
+    const garments = garmentIds.map(id => byId.get(id)!);
+    return { code, garments, ...colorMatch(garments) };
+  });
+  basic.sort((a, b) => b.score - a.score);
+  return { status: ranking?.status === 'rate_limited' ? 'rate_limited' : 'basic', outfits: basic.slice(0, 3) };
 }
