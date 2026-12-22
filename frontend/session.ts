@@ -60,6 +60,10 @@ export class Account {
     delete this.cache.wardrobe;
   }
 
+  invalidatePhoto(path: string) {
+    this.cache.photos?.delete(path);
+  }
+
   loadPhoto(path: string, show: (bytes: Uint8Array) => void) {
     return this.run(async () => {
       if (!ownsPhoto(this.session, path)) throw new Error('Fotoğraf indirilemedi.');

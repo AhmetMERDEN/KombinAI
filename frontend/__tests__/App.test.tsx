@@ -123,6 +123,18 @@ test('fotoğrafı indiremese de temel öneride parça adını gösterir', async 
   expect(screen.getByText('Fotoğraf yüklenemedi')).toBeOnTheScreen();
 });
 
+test('görüntülenemeyen fotoğrafı önbellekten çıkarır ve yenilemede yeniden indirir', async () => {
+  saved = JSON.stringify(owner);
+  request.mockResolvedValueOnce(response([wardrobe])).mockResolvedValueOnce(photo)
+    .mockResolvedValueOnce(response([wardrobe]))
+    .mockResolvedValueOnce({ ...photo, arrayBuffer: async () => Uint8Array.of(1).buffer });
+  await render(<App />);
+  await fireEvent(screen.getByLabelText('Gömlek fotoğrafı'), 'error');
+  expect(screen.getByText('Fotoğraf yüklenemedi')).toBeOnTheScreen();
+  await userEvent.setup().pullToRefresh(screen.getByTestId('wardrobe-list'));
+  expect(screen.getByLabelText('Gömlek fotoğrafı')).toHaveProp('source', { uri: 'data:image/jpeg;base64,AQ==' });
+});
+
 test('dolap yüklenirken, hata verdiğinde ve boşken doğru durumu gösterir', async () => {
   saved = JSON.stringify(owner);
   let finish!: () => void;

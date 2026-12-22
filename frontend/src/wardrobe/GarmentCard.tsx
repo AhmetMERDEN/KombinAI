@@ -30,7 +30,10 @@ export function GarmentCard({ account, item, setSelected }: {
       <View style={styles.photo}>
         {failed ? <Text style={styles.caption}>Fotoğraf yüklenemedi</Text>
           : uri ? <Image source={{ uri }} resizeMode="contain" accessibilityLabel={`${item.name} fotoğrafı`}
-              style={StyleSheet.absoluteFill} onError={() => setFailed(true)} />
+              style={StyleSheet.absoluteFill} onError={() => {
+                account.invalidatePhoto(item.photoPath);
+                setFailed(true);
+              }} />
           : <ActivityIndicator color="#344E41" accessibilityLabel="Fotoğraf yükleniyor" />}
       </View>
       <View style={setSelected ? styles.details : styles.summary}>
