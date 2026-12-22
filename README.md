@@ -11,7 +11,7 @@ React 19.3.0 ve TypeScript kullanır.
   kontrolünü, `session.ts` güvenli saklamayı ve hesaba özel önbellekleri,
   `photos.ts` oturumla fotoğraf indirmeyi, `auth.ts` kod isteklerini,
   [src/wardrobe/](frontend/src/wardrobe/) dolap listesini, fotoğraf seçimini, düzenleme formunu ve Supabase sorgularını,
-  [src/outfits/buildCandidates.ts](frontend/src/outfits/buildCandidates.ts) cihazda kombin adayı üretimini,
+  [src/outfits/](frontend/src/outfits/) aday üretimini, sıralama isteğini ve öneri ekranını,
   `supabaseConfig.ts` bağlantı ayarlarını,
   `app.json` Android ve iOS ayarlarını tanımlar.
   `metro.config.js` ortak etiket tanımlarını `backend/supabase/functions/_shared/` dizininden yükler.
@@ -98,7 +98,20 @@ Kaydı doğrulamak için uygulamayı kapatıp açın, ardından çıkış yapıp
 hesapla tekrar girin. Güncel etiketler ve fotoğraf görünmelidir. Farklı
 hesapla giriş yaptığınızda önceki hesabın parçaları görünmemelidir.
 
-### Kombin adayları
+### Kombin önerileri
+
+**Dolabım** ekranında **Kombin öner** tüm dolabı kullanır. Kategori filtresi
+yalnızca listeyi etkiler. Belirli bir parçayla başlamak için kartını açıp
+**Bu parçayla kombin öner** seçeneğine dokunun. Düzenleme yaptıysanız önce
+kaydedin ve kartı yeniden açın. Seçtiğiniz parça her sonuçta yer alır.
+
+Öneri ekranı en fazla üç farklı kombini kayıtlı fotoğraflarla ve kısa Türkçe
+gerekçelerle gösterir. Tek aday varsa tek sonuç görünür. Eksik kategori
+bildirildiğinde **Parça ekle** fotoğraf ekranını açar. **Dolaba dön**
+bekleyen isteği iptal eder. Sunucu dolap sürümünün değiştiğini bildirirse
+uygulama sonuçları göstermeden dolabı yeniler.
+
+#### Kombin adayları
 
 `buildCandidates(snapshot.garments, anchorId?)` bir üst ve altı eşleştirir veya tek
 parça kullanır. Varsa dış giyim, ayakkabı ve aksesuar ekler. Her temele sırayla
@@ -113,7 +126,8 @@ parçası yoksa üst ve alt eklemek veya tek parça eklemek yeterlidir.
 
 [Sıralama isteği](backend/README.md#kombin-sıralama) dolap sürümünü ve bu adayları
 alır. Sunucu Gemini'ye yalnızca geçici kodları ve kayıtlı etiketleri gönderir.
-Model 8 saniyede yanıt vermezse istemciye `fallback` döner.
+Model 8 saniyede yanıt vermezse istemciye `fallback` döner. Bu durumda
+**Tekrar dene** ile yeni bir istek gönderebilirsiniz.
 
 ### Fotoğraf çekme ve seçme
 
@@ -191,5 +205,6 @@ Ekran testleri `frontend/__tests__/` altında jest-expo ve React Native
 Testing Library ile çalışır. Yeni testleri `Bilesen.test.tsx` biçiminde adlandırın.
 Dolap sorgularının ve fotoğraf ekranının testleri `frontend/src/wardrobe/__tests__/`
 altında `*.test.ts` ve `*.test.tsx` biçimindedir. Kombin testleri
-`frontend/src/outfits/__tests__/` altında `*.test.ts` biçimindedir.
-`npm test` tümünü, `npm test -- buildCandidates.test.ts` yalnızca aday üretimini sınar.
+`frontend/src/outfits/__tests__/` altında `*.test.ts` ve `*.test.tsx` biçimindedir.
+`npm test` tümünü, `npm test -- buildCandidates.test.ts` aday üretimini,
+`npm test -- OutfitScreen.test.tsx` öneri akışını sınar.

@@ -1,52 +1,16 @@
-import { fromByteArray } from 'base64-js';
-import { type Dispatch, type SetStateAction, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
-  ActivityIndicator, FlatList, Image, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View,
+  ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View,
 } from 'react-native';
 
-import { categories, type Category, type Garment, type WardrobeSnapshot } from '../../../backend/supabase/functions/_shared/domain';
+import { categories, type Category, type WardrobeSnapshot } from '../../../backend/supabase/functions/_shared/domain';
 import type { Account } from '../../session';
-import { categoryNames, colorNames, GarmentEditor } from './GarmentEditor';
+import { OutfitScreen } from '../outfits/OutfitScreen';
+import { GarmentCard, type Selection } from './GarmentCard';
+import { categoryNames, GarmentEditor } from './GarmentEditor';
 import { PhotoIntakeScreen } from './PhotoIntakeScreen';
 import { pickPhoto } from './photoPicker';
 import { getWardrobe } from './wardrobeRepository';
-
-type Selection = { item: Garment; uri?: string };
-
-function GarmentCard({ account, item, setSelected }: {
-  account: Account; item: Garment; setSelected: Dispatch<SetStateAction<Selection | undefined>>;
-}) {
-  const [uri, setUri] = useState<string>();
-  const [failed, setFailed] = useState(false);
-
-  useEffect(() => {
-    let active = true;
-    void account.loadPhoto(item.photoPath, bytes => {
-      if (!active) return;
-      const source = 'data:image/jpeg;base64,' + fromByteArray(bytes);
-      setUri(source);
-      setSelected(current => current?.item === item ? { item, uri: source } : current);
-    }).catch(() => { if (active) setFailed(true); });
-    return () => { active = false; };
-  }, [account, item, setSelected]);
-
-  return (
-    <Pressable accessibilityRole="button" accessibilityLabel={item.name}
-      accessibilityHint="Parça ayrıntılarını açar" onPress={() => setSelected({ item, uri: failed ? undefined : uri })}
-      style={({ pressed }) => [styles.card, pressed && styles.pressed]}>
-      <View style={styles.photo}>
-        {failed ? <Text style={styles.caption}>Fotoğraf yüklenemedi</Text>
-          : uri ? <Image source={{ uri }} resizeMode="contain" accessibilityLabel={`${item.name} fotoğrafı`}
-              style={StyleSheet.absoluteFill} onError={() => setFailed(true)} />
-          : <ActivityIndicator color="#344E41" accessibilityLabel="Fotoğraf yükleniyor" />}
-      </View>
-      <View style={styles.details}>
-        <Text numberOfLines={1} style={styles.name}>{item.name}</Text>
-        <Text numberOfLines={1} style={styles.caption}>{categoryNames[item.category]} · {colorNames[item.color]}</Text>
-      </View>
-    </Pressable>
-  );
-}
 
 export function WardrobeScreen({ account, onLogout }: { account: Account; onLogout: () => void }) {
   const [snapshot, setSnapshot] = useState<WardrobeSnapshot>();
@@ -55,7 +19,8 @@ export function WardrobeScreen({ account, onLogout }: { account: Account; onLogo
   const [filter, setFilter] = useState<Category | null>(null);
   const [selected, setSelected] = useState<Selection>();
   const [intake, setIntake] = useState<{ uri?: string; failed?: boolean }>();
-  const modalOpen = !!intake || !!selected;
+  const [outfit, setOutfit] = useState<{ anchorId?: string }>();
+  const modalOpen = !!intake || !!selected || !!outfit;
   const { width } = useWindowDimensions();
   const columns = width >= 768 ? 4 : 2;
   const contentWidth = Math.min(width, 1000) - 32;
@@ -82,13 +47,14 @@ export function WardrobeScreen({ account, onLogout }: { account: Account; onLogo
     return () => { active = false; };
   }, [account, attempt]);
 
-  function reload() {
+  const reload = useCallback(() => {
+    setOutfit(undefined);
     setSnapshot(undefined);
     setFailed(false);
     setSelected(undefined);
     setFilter(null);
     setAttempt(value => value + 1);
-  }
+  }, []);
 
   const items = snapshot?.garments ?? [];
   const visible = filter ? items.filter(item => item.category === filter) : items;
@@ -151,8 +117,17 @@ export function WardrobeScreen({ account, onLogout }: { account: Account; onLogo
             </View>
           }
         />
+        {snapshot && (
+          <Pressable accessibilityRole="button" style={[styles.suggest, styles.active]} onPress={() => setOutfit({})}>
+            <Text style={[styles.label, styles.white]}>Kombin öner</Text>
+          </Pressable>
+        )}
       </View>
-      {selected && <GarmentEditor {...selected} account={account} onCancel={() => setSelected(undefined)} onSaved={reload} />}
+      {selected && <GarmentEditor {...selected} account={account} onCancel={() => setSelected(undefined)}
+        onSaved={reload} onSuggest={() => { setSelected(undefined); setOutfit({ anchorId: selected.item.id }); }} />}
+      {outfit && snapshot && <OutfitScreen account={account} snapshot={snapshot} anchorId={outfit.anchorId}
+        onClose={() => setOutfit(undefined)} onStale={reload}
+        onAdd={() => { setOutfit(undefined); setIntake({}); }} />}
       {intake && <PhotoIntakeScreen account={account} initialUri={intake.uri} initialFailure={intake.failed}
         onCancel={() => setIntake(undefined)} onSaved={() => { setIntake(undefined); reload(); }} />}
     </View>
@@ -176,10 +151,7 @@ const styles = StyleSheet.create({
   list: { flexGrow: 1, paddingBottom: 48, gap: 14 },
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 18, paddingBottom: 80 },
   message: { color: '#344E41', fontSize: 18, textAlign: 'center' },
-  card: { borderRadius: 16, borderWidth: 1, borderColor: '#DEDFD7', overflow: 'hidden', backgroundColor: '#FFFFFF' },
-  pressed: { opacity: 0.7 },
-  photo: { aspectRatio: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#EFEFE9' },
-  details: { padding: 12, gap: 5 },
-  name: { color: '#20241F', fontSize: 16, fontWeight: '600' },
+  suggest: { minHeight: 52, alignItems: 'center', justifyContent: 'center', borderRadius: 14,
+    marginTop: 12, marginBottom: 36 },
   caption: { color: '#58665C', fontSize: 14 },
 });

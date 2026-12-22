@@ -1,0 +1,112 @@
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+
+import type { Category, WardrobeSnapshot } from '../../../backend/supabase/functions/_shared/domain';
+import type { Account } from '../../session';
+import { GarmentCard } from '../wardrobe/GarmentCard';
+import { recommendOutfits, type Recommendation } from './recommendOutfits';
+
+function missingMessage(missing: Category[]) {
+  if (missing.includes('one_piece')) return 'Kombin oluşturmak için bir üst ve alt ya da tek parça bir kıyafet ekle.';
+  return `Kombin oluşturmak için bir ${missing.includes('bottom') ? 'alt' : 'üst'} parça ekle.`;
+}
+
+export function OutfitScreen({ account, snapshot, anchorId, onClose, onAdd, onStale }: {
+  account: Account; snapshot: WardrobeSnapshot; anchorId?: string;
+  onClose: () => void; onAdd: () => void; onStale: () => void;
+}) {
+  const [result, setResult] = useState<Recommendation>();
+  const [attempt, setAttempt] = useState(0);
+  const anchor = snapshot.garments.find(item => item.id === anchorId);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 15000);
+    let active = true;
+    void account.run(() => recommendOutfits(account.session, snapshot, anchorId, controller.signal), data => {
+      if (!active) return;
+      if (data.status === 'stale') onStale();
+      else setResult(data);
+    }).catch(() => {
+      if (active) setResult({ status: 'failed' });
+    }).finally(() => clearTimeout(timeout));
+    return () => {
+      active = false;
+      clearTimeout(timeout);
+      controller.abort();
+    };
+  }, [account, snapshot, anchorId, attempt, onStale]);
+
+  return (
+    <Modal animationType="slide" onRequestClose={onClose}>
+      <View style={styles.page}>
+        <View style={styles.content}>
+          <Pressable accessibilityRole="button" onPress={onClose} style={styles.back}>
+            <Text style={styles.link}>Dolaba dön</Text>
+          </Pressable>
+          <ScrollView contentContainerStyle={styles.list}>
+            <View>
+              <Text accessibilityRole="header" style={styles.title}>Kombin önerileri</Text>
+              <Text style={styles.caption}>{anchor ? `Seçilen parça · ${anchor.name}` : 'Tüm dolap'}</Text>
+            </View>
+            {!result && (
+              <View style={styles.card}>
+                <ActivityIndicator color="#344E41" />
+                <Text accessibilityLiveRegion="polite" style={styles.body}>Kombinlerin hazırlanıyor…</Text>
+              </View>
+            )}
+            {result?.status === 'ready' && result.outfits.map(({ code, garments, reason }, index) => (
+              <View key={code} testID={`outfit-${index + 1}`} style={styles.card}>
+                <Text accessibilityRole="header" style={styles.heading}>{index + 1}. kombin</Text>
+                <View style={styles.pieces}>
+                  {garments.map(item => (
+                    <View key={item.id} style={{ width: garments.length > 2 ? '31%' : '48%' }}>
+                      <GarmentCard account={account} item={item} />
+                    </View>
+                  ))}
+                </View>
+                <Text style={styles.body}>{reason}</Text>
+              </View>
+            ))}
+            {result?.status === 'missing' && (
+              <View style={styles.card}>
+                <Text style={styles.body}>{missingMessage(result.missing)}</Text>
+                <Pressable accessibilityRole="button" style={styles.button} onPress={onAdd}>
+                  <Text style={styles.label}>Parça ekle</Text>
+                </Pressable>
+              </View>
+            )}
+            {result?.status === 'rate_limited' && (
+              <Text accessibilityRole="alert" style={styles.body}>Saatlik öneri sınırına ulaştın. Daha sonra tekrar dene.</Text>
+            )}
+            {result?.status === 'failed' && (
+              <View style={styles.card}>
+                <Text accessibilityRole="alert" style={styles.body}>Kombin önerileri alınamadı.</Text>
+                <Pressable accessibilityRole="button" style={styles.button}
+                  onPress={() => { setResult(undefined); setAttempt(value => value + 1); }}>
+                  <Text style={styles.label}>Tekrar dene</Text>
+                </Pressable>
+              </View>
+            )}
+          </ScrollView>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  page: { flex: 1, alignItems: 'center', backgroundColor: '#F7F5EF', paddingTop: 48 },
+  content: { flex: 1, width: '100%', maxWidth: 600, paddingHorizontal: 16 },
+  back: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
+  link: { fontSize: 16, fontWeight: '600', color: '#344E41' },
+  list: { gap: 18, paddingBottom: 48 },
+  title: { fontFamily: 'serif', fontSize: 34, color: '#20241F' },
+  caption: { color: '#58665C', fontSize: 16, marginTop: 6 },
+  card: { backgroundColor: '#FFFFFF', borderRadius: 16, padding: 16, borderColor: '#DEDFD7', borderWidth: 1, gap: 16 },
+  heading: { color: '#344E41', fontSize: 18, fontWeight: '600' },
+  pieces: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', columnGap: '3%', rowGap: 12 },
+  body: { color: '#20241F', fontSize: 17, lineHeight: 24 },
+  button: { minHeight: 52, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: '#344E41' },
+  label: { color: '#FFFFFF', fontSize: 16, fontWeight: '600' },
+});
