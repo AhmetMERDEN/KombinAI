@@ -11,6 +11,7 @@ React 19.3.0 ve TypeScript kullanır.
   kontrolünü, `session.ts` güvenli saklamayı ve hesaba özel önbellekleri,
   `photos.ts` oturumla fotoğraf indirmeyi, `auth.ts` kod isteklerini,
   [src/wardrobe/](frontend/src/wardrobe/) dolap listesini, fotoğraf seçimini, düzenleme formunu ve Supabase sorgularını,
+  [src/outfits/buildCandidates.ts](frontend/src/outfits/buildCandidates.ts) cihazda kombin adayı üretimini,
   `supabaseConfig.ts` bağlantı ayarlarını,
   `app.json` Android ve iOS ayarlarını tanımlar.
   `metro.config.js` ortak etiket tanımlarını `backend/supabase/functions/_shared/` dizininden yükler.
@@ -96,6 +97,19 @@ Kaydı doğrulamak için uygulamayı kapatıp açın, ardından çıkış yapıp
 hesapla tekrar girin. Güncel etiketler ve fotoğraf görünmelidir. Farklı
 hesapla giriş yaptığınızda önceki hesabın parçaları görünmemelidir.
 
+### Kombin adayları
+
+`buildCandidates(snapshot.garments, anchorId?)` bir üst ve altı eşleştirir veya tek
+parça kullanır. Varsa dış giyim, ayakkabı ve aksesuar ekler. Her temele sırayla
+yer verir. Temel başına en fazla dört, toplamda en fazla 24 aday döndürür.
+Yalnızca aksesuarı değiştirmek yeni aday oluşturmaz.
+
+`candidates` listesindeki her aday, o çağrıya özgü bir kod ve parça kimlikleri
+taşır. Seçilen parça her adayda bulunur. Parça artık dolapta yoksa hem
+`candidates` hem `missing` boş döner. Temel kurulamıyorsa `missing` eksik
+kategorileri bildirir. Örneğin tek gömlek için `bottom` gerekir. Hiç temel
+parçası yoksa üst ve alt eklemek veya tek parça eklemek yeterlidir.
+
 ### Fotoğraf çekme ve seçme
 
 **Dolabım** ekranında **Parça ekle** ile [fotoğraf ekranını](frontend/src/wardrobe/PhotoIntakeScreen.tsx)
@@ -171,4 +185,6 @@ npm test
 Ekran testleri `frontend/__tests__/` altında jest-expo ve React Native
 Testing Library ile çalışır. Yeni testleri `Bilesen.test.tsx` biçiminde adlandırın.
 Dolap sorgularının ve fotoğraf ekranının testleri `frontend/src/wardrobe/__tests__/`
-altında `*.test.ts` ve `*.test.tsx` biçimindedir. `npm test` iki dizini de çalıştırır.
+altında `*.test.ts` ve `*.test.tsx` biçimindedir. Kombin testleri
+`frontend/src/outfits/__tests__/` altında `*.test.ts` biçimindedir.
+`npm test` tümünü, `npm test -- buildCandidates.test.ts` yalnızca aday üretimini sınar.
