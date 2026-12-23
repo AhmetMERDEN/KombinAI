@@ -130,9 +130,11 @@ Yerel model denemesi için `backend/` içinde, Git'in yok saydığı
 `GEMINI_API_KEY` değerini ekleyin. [Google AI Studio anahtarını](https://ai.google.dev/gemini-api/docs/api-key)
 mobil uygulamaya veya Git'e eklemeyin.
 
-`npm run test:model:live` doğrudan modele [mavi gömlek çizimini](tests/blue-shirt.jpg)
-gönderir ve kategorinin `top`, rengin `blue` olduğunu doğrular. Bu komut tek bir
-ücretli istek yapabilir. Docker veya kullanıcı hesabı gerektirmez.
+`npm run test:model:live`, [testte](tests/model.live.mjs) adları belirtilen üç
+`IMG_*.jpg` dosyasını EXIF ve yorumlar olmadan yeniden kodlayıp doğrudan
+Gemini'ye gönderir. İki üst ve bir alt için kategoriyi ve baskın rengin
+beklenen tonlardan biri olduğunu denetler. Klasöre eklenen diğer fotoğraflar
+gönderilmez. Üç istek ücretli olabilir. Docker veya kullanıcı hesabı gerekmez.
 Anahtar eksikse istek göndermeden hata verir.
 
 Mobil uygulamada denemek için [Supabase işlevini](https://supabase.com/docs/guides/functions/secrets)
@@ -236,8 +238,8 @@ kategorisi belirlenmiş taslaktan tek parça oluşturur. Yanıt
 `{ draftId, status: "confirmed", garment }` biçimindedir. Tekrarlar aynı
 kaydı döndürür. Fotoğrafın özel depodaki yolu korunur. Onay modeli çağırmaz.
 
-Yerel doğrulama için [mavi gömleği](tests/blue-shirt.jpg) seçin. **Analiz et**
-sonrasında **Üst** ve **Mavi** görünmelidir. **Dolaba kaydet** ile onaylayın.
+Yerel doğrulama için [pantolon fotoğrafını](tests/IMG_20261223_134303_507.jpg) seçin.
+**Analiz et** sonrasında **Alt** görünmelidir. **Dolaba kaydet** ile onaylayın.
 Dolabı yenilediğinizde aynı fotoğraflı tek kart görünmelidir.
 
 ## Özel fotoğraflar

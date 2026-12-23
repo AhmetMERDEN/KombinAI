@@ -3,6 +3,10 @@
 Android ve iOS için Türkçe mobil uygulama. Expo SDK 58, React Native 0.88.2,
 React 19.3.0 ve TypeScript kullanır.
 
+İlk kurulumda sırasıyla [Supabase'i başlatın](#yerel-supabase-ve-mailpit),
+[mobil bağlantıyı ayarlayın](#mobil-bağlantı) ve [Expo'yu açın](#mobil-uygulamayı-çalıştırma).
+[Test komutları](#kontroller) ve [MVP doğrulama raporu](VERIFICATION.md) ayrı bölümlerdedir.
+
 ## Dizin haritası
 
 - [frontend/](frontend/) Expo mobil uygulamasını, testlerini ve
@@ -26,48 +30,47 @@ React 19.3.0 ve TypeScript kullanır.
 ## Yerel Supabase ve Mailpit
 
 Node.js 24 LTS, npm 11 ve Linux konteynerleri çalıştıran Docker Desktop gerekir.
-Docker'ı başlatın. Depo kökünde çalıştırın.
+Docker'ı başlatın. `docker version` çıktısında sunucu sürümünü doğrulayın.
+Yerel API, PostgreSQL, Studio ve Mailpit sırasıyla 54321–54324 portlarını kullanır.
+Supabase CLI, backend bağımlılıklarıyla kurulur. Depo kökünde çalıştırın.
 
 ```sh
 cd backend
 npm ci --ignore-scripts
 npm start
 npm run db:migrate
-npm run db:lint
-npm run test:db
-npm test
 ```
 
 İlk açılışta CLI Docker imajlarını indirir ve PostgreSQL 17 veritabanını
 hazırlar. `db:migrate` bekleyen migration'ları mevcut yerel verileri koruyarak uygular.
-`test:db` hesaplar arası erişimi, parça ilişkilerini ve dolap sürümünü sınar.
-Bulut hesabı ve harici SMTP gerekmez.
-`npm test` her çalıştırmada yerel bir deneme hesabı oluşturur. Kayıt ve giriş
-kodlarını [Mailpit](http://127.0.0.1:54324) üzerinden okuyup doğrular.
-Her iki iletide de bağlantı olmadan altı haneli kod görünmelidir.
-Storage testleri ayrıca geçici hesaplar ve örnek bir JPEG kullanır. Dosyanın
-sahibiyle indirilebildiğini, başka hesapla ve oturumsuz indirilemediğini sınar.
-Entegrasyon testleri [photo-intake](backend/supabase/functions/photo-intake/index.ts),
-`rank-outfits` ve [delete-account](backend/supabase/functions/delete-account/index.ts)
-işlevlerini çağırır. Önceden başlatılmış yerel ortamda işlev görünmüyorsa
-`backend/` içinde ayrı bir terminalde `npx supabase functions serve` çalıştırın.
+[Mailpit](http://127.0.0.1:54324) gelen kutusunu bilgisayarda açın.
+Bulut hesabı ve harici SMTP gerekmez. Yerel giriş ve otomatik testler
+Gemini anahtarı olmadan çalışır.
+
+Fotoğraf analizi ve modelle kombin sıralaması için yalnızca
+`backend/supabase/functions/.env.local` içinde `GEMINI_API_KEY` tanımlayın.
+Ardından `backend/` içinde ayrı terminalde
+`npx supabase functions serve --env-file supabase/functions/.env.local` çalıştırın.
+[Canlı model kullanımı](backend/README.md#fotoğraf-analizi) ücretli olabilir.
 
 ### Mobil bağlantı
 
-`backend/` içinde hedefinize uygun komutlardan birini çalıştırın.
+`backend/` içinde hedefinize uygun tek komutu çalıştırın.
 
-```sh
-npm run mobile:env -- --android
-npm run mobile:env
-```
+| Hedef | Komut | `EXPO_PUBLIC_SUPABASE_URL` |
+| --- | --- | --- |
+| Android Studio emülatörü | `npm run mobile:env -- --android` | `http://10.0.2.2:54321` |
+| iOS Simulator | `npm run mobile:env` | `http://127.0.0.1:54321` |
 
-İlk komut Android Studio emülatörü için `http://10.0.2.2:54321`, ikincisi
-iOS Simulator için `http://127.0.0.1:54321` kullanır. Komut, yerel hizmet
-adresini ve yayımlanabilir anahtarı `frontend/.env.local` dosyasına yazar.
+Komut, adresi ve `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` değerini `frontend/.env.local` dosyasına yazar.
 Mevcut dosyayı değiştirmez. Hedef değiştirirken `EXPO_PUBLIC_SUPABASE_URL`
 değerini elle güncelleyin. [Örnek dosya](frontend/.env.example) iki alanı gösterir.
 Expo bu alanları uygulama paketine ekler. Gizli anahtarları veya tüm CLI
 çıktısını kopyalamayın. Yerel servisleri güvenilir bir ağda çalıştırın.
+
+### Mailpit ile giriş
+
+[Mobil uygulamayı başlatın](#mobil-uygulamayı-çalıştırma). Ayarları değiştirirseniz Expo'yu yeniden başlatın.
 Uygulamada bir deneme adresi girip **Kod gönder** düğmesine dokunun.
 [Mailpit](http://127.0.0.1:54324) içindeki son altı haneli kodu 10 dakika
 içinde girip **Doğrula** düğmesine dokunun. Yanlış veya süresi dolmuş kod
@@ -238,22 +241,38 @@ npm start
 
 - **Android** — Android Studio ile Android SDK, Platform Tools ve Emulator kurun.
   `ANDROID_HOME` değişkenini SDK dizinine ayarlayın. Device Manager'dan
-  bir sanal cihaz başlatın. Expo terminalinde `a` tuşuna basın.
+  bir sanal cihaz başlatın. SDK'nın `platform-tools` dizinini `PATH` içine ekleyin.
+  `adb devices` listesinde emülatör `device` durumundayken Expo terminalinde `a` tuşuna basın.
 - **iOS** — macOS üzerinde Xcode ve iOS Simulator kurun.
   Expo terminalinde `i` tuşuna basın.
 
 SDK 58 ile uyumlu [Expo Go](https://expo.dev/go?sdkVersion=58) kullanın.
 İlk açılışta indirme gerekebilir. Ekranda “KombinAI” ve “Bugün ne giysem?”
-görünmelidir.
+görünmelidir. [İlk giriş](#mailpit-ile-giriş) için Mailpit'teki kodu kullanın.
 
 ## Kontroller
 
-Komutları `frontend/` içinde çalıştırın.
+Yerel Supabase açıkken `backend/` içinde çalıştırın.
+
+```sh
+npm run db:lint
+npm run test:db
+npm test
+```
+
+pgTAP, SQL kurallarını sınar. Node testleri geçici hesaplarla Mailpit'teki
+kayıt ve giriş kodlarını, özel Storage dosyalarını ve dört Edge işlevini sınar.
+İşlev bulunamazsa `backend/` içinde ayrı terminalde `npx supabase functions serve`
+çalıştırıp testi tekrarlayın. Gerçek Gemini çağrıları için ayrıca
+[canlı testi](backend/README.md#fotoğraf-analizi) çalıştırın.
+
+Mobil bağımlılıkları kurduktan sonra `frontend/` içinde çalıştırın.
 
 ```sh
 npm run lint
 npm run typecheck
 npm test
+npx expo-doctor
 ```
 
 Ekran testleri `frontend/__tests__/` altında jest-expo ve React Native
