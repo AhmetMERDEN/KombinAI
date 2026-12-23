@@ -162,6 +162,17 @@ Bu akışı otomatik sınamak için `frontend/` içinde `npm test -- favorites.t
 çalıştırın. Yerel Supabase açıkken `backend/` içinde `npm test` iki bağımsız
 oturumla favori listesini ve özel JPEG dosyasını da doğrular.
 
+### Dolaptan parça silme
+
+**Dolabım** ekranında parçayı açın ve **Parçayı sil** seçeneğine dokunun.
+Önizlemede bu parçayı içeren favori kombinler listelenir. **Silmeyi onayla**
+parçayı ve listedeki favorileri kaldırır. Kombinlerdeki diğer parçalar dolapta kalır.
+Fotoğrafa erişim kapanır ve sunucu dosyayı temizleme kuyruğuna alır.
+
+Onay vermeden önce ikinci cihazda bu parçayı içeren bir favori ekleyin veya
+kaldırın. İlk cihazda onay verdiğinizde güncel liste görünmeli ve parça
+dolapta kalmalıdır. Yeni listeyi onaylayabilir veya **Vazgeç** ile dönebilirsiniz.
+
 ### Fotoğraf çekme ve seçme
 
 **Dolabım** ekranında **Parça ekle** ile [fotoğraf ekranını](frontend/src/wardrobe/PhotoIntakeScreen.tsx)

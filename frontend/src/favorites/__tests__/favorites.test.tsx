@@ -60,6 +60,84 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
+test('parçayı yalnız güncel favori listesinin ikinci onayıyla siler ve önbelleği yeniler', async () => {
+  const account = await open();
+  await press('Gömlek');
+  rpc.mockResolvedValueOnce(response([{ result: 'preview', favorites: [{ id, names: ['Gömlek', 'Kot'] }] }]));
+  await press('Parçayı sil');
+  expect(screen.getByText('Gömlek · Kot')).toBeOnTheScreen();
+  expect(rpc).toHaveBeenLastCalledWith('delete_garment', expect.objectContaining({
+    body: JSON.stringify({ garment_id: garments[0].id, confirmed_favorite_ids: null }),
+  }));
+  rpc.mockResolvedValueOnce(response([{ result: 'changed', favorites: [] }]));
+  await press('Silmeyi onayla');
+  expect(rpc).toHaveBeenLastCalledWith('delete_garment', expect.objectContaining({
+    body: JSON.stringify({ garment_id: garments[0].id, confirmed_favorite_ids: [id] }),
+  }));
+  expect(screen.getByRole('alert')).toHaveTextContent('Favoriler değişti. Güncel listeyi kontrol edip yeniden onayla.');
+  expect(screen.queryByText('Gömlek · Kot')).toBeNull();
+  expect(screen.getByText('Bu parçayı içeren favorin yok.')).toBeOnTheScreen();
+  expect(account.cache.photos?.has(garments[0].photoPath)).toBe(true);
+  wardrobe = garments.slice(1);
+  rpc.mockResolvedValueOnce(response([{ result: 'deleted', favorites: [] }]));
+  await press('Silmeyi onayla');
+  expect(rpc).toHaveBeenCalledWith('delete_garment', expect.objectContaining({
+    body: JSON.stringify({ garment_id: garments[0].id, confirmed_favorite_ids: [] }),
+  }));
+  expect(rpc).toHaveBeenLastCalledWith('list_favorites', expect.anything());
+  expect(account.cache.photos?.has(garments[0].photoPath)).toBe(false);
+  expect(screen.queryByRole('button', { name: 'Gömlek' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Kot' })).toBeOnTheScreen();
+});
+
+test('silme sonrası favoriler yenilenirken eski kombin açılmaz', async () => {
+  rows = [saved];
+  await open();
+  await press('Gömlek');
+  rpc.mockResolvedValueOnce(response([{ result: 'preview', favorites: [{ id, names: ['Gömlek', 'Kot'] }] }]));
+  await press('Parçayı sil');
+  wardrobe = garments.slice(1);
+  let finish!: () => void;
+  const pending = new Promise(resolve => { finish = () => resolve(response([])); });
+  rpc.mockResolvedValueOnce(response([{ result: 'deleted', favorites: [] }]))
+    .mockReturnValue(pending);
+  await press('Silmeyi onayla');
+  await press('Favoriler');
+  expect(screen.queryByText('Kombini aç')).toBeNull();
+  expect(screen.getByText('Favoriler yükleniyor…')).toBeOnTheScreen();
+  await act(async () => finish());
+  expect(screen.getByText('Henüz favorin yok.')).toBeOnTheScreen();
+});
+
+test('silme yanıtı kaybolduğunda vazgeçmek güncel dolabı ve favorileri getirir', async () => {
+  const account = await open();
+  await press('Gömlek');
+  rpc.mockResolvedValueOnce(response([{ result: 'preview', favorites: [] }]));
+  await press('Parçayı sil');
+  wardrobe = garments.slice(1);
+  rpc.mockRejectedValueOnce(new TypeError());
+  await press('Silmeyi onayla');
+  expect(screen.getByRole('alert')).toBeOnTheScreen();
+  await press('Vazgeç');
+  expect(screen.queryByText('Parça ayrıntıları')).toBeNull();
+  expect(screen.getByText('1 parça')).toBeOnTheScreen();
+  expect(rpc).toHaveBeenLastCalledWith('list_favorites', expect.anything());
+  expect(account.cache.photos?.has(garments[0].photoPath)).toBe(false);
+});
+
+test('önizleme başarısızsa silmeyi engeller, vazgeçince parça ayrıntılarına döner', async () => {
+  await open();
+  await press('Gömlek');
+  rpc.mockResolvedValueOnce({ ok: false, status: 503 });
+  await press('Parçayı sil');
+  expect(screen.queryByText('Silmeyi onayla')).toBeNull();
+  rpc.mockResolvedValueOnce(response([{ result: 'preview', favorites: [] }]));
+  await press('Tekrar dene');
+  await press('Vazgeç');
+  expect(screen.getByText('Parça ayrıntıları')).toBeOnTheScreen();
+  expect(rpc.mock.calls.filter(([name]) => name === 'delete_garment')).toHaveLength(2);
+});
+
 test('öneriyi kaydeder, ikinci oturumda fotoğrafla açar ve kaldırınca kartı siler', async () => {
   const first = await open();
   expect(rpc).toHaveBeenCalledWith('list_favorites', expect.objectContaining({

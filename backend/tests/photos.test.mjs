@@ -134,6 +134,43 @@ function createDraft(owner) {
   }).then(([draft]) => draft);
 }
 
+test('silme taslağı kapatır, fotoğraf işi Storage silme yanıtı kaybolsa da tekrarlanabilir', async t => {
+  const owner = await createAccount(t);
+  const draft = await createDraft(owner);
+  const path = draft.photo_path;
+  const jobs = '/rest/v1/photo_cleanup_jobs?account_id=eq.' + owner.id;
+  const removePhoto = () => api(`${objects}/${bucket}`, server, 'DELETE', { prefixes: [path] });
+  t.after(removePhoto);
+  t.after(() => api(jobs, server, 'DELETE'));
+  assert.ok((await upload(path, server)).ok);
+  const labels = { name: 'Elbise', category: 'one_piece', color: 'blue' };
+  await api(draftUrl(draft), server, 'PATCH', { uploaded: true, analysis_labels: labels });
+  const confirm = () => api('/rest/v1/rpc/confirm_photo', server, 'POST', {
+    owner_id: owner.id, draft_id: draft.id, corrections: null,
+  });
+  const item = await confirm();
+  const remove = async ids => (await api('/rest/v1/rpc/delete_garment', owner.headers, 'POST', {
+    garment_id: item.id, confirmed_favorite_ids: ids,
+  }))[0];
+  assert.deepEqual(await remove(null), { result: 'preview', favorites: [] });
+  const second = await owner.login();
+  const id = await api('/rest/v1/rpc/save_favorite', second, 'POST', { garment_ids: [item.id] });
+  assert.deepEqual(await remove([]), { result: 'changed', favorites: [{ id, names: ['Elbise'] }] });
+  await expectPhoto(path, second);
+  assert.equal((await remove([id])).result, 'deleted');
+  await denied(download(path, second));
+  assert.equal(await confirm(), null);
+  assert.deepEqual(await api('/rest/v1/rpc/list_favorites', second, 'POST', {}), []);
+  assert.deepEqual(await api(jobs + '&select=photo_path', server), [{ photo_path: path }]);
+  await removePhoto();
+  assert.equal((await remove([id])).result, 'missing');
+  assert.equal((await api(jobs, server)).length, 1);
+  await removePhoto();
+  await denied(download(path, server));
+  assert.equal((await api(jobs, server, 'DELETE')).length, 1);
+  assert.deepEqual(await api(jobs, server, 'DELETE'), []);
+});
+
 function draftUrl(draft) {
   return `/rest/v1/photo_drafts?id=eq.${draft.id}&account_id=eq.${draft.account_id}`;
 }

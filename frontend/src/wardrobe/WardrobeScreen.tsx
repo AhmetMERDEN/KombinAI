@@ -164,7 +164,11 @@ export function WardrobeScreen({ account, onLogout }: { account: Account; onLogo
         )}
       </View>
       {selected && <GarmentEditor {...selected} account={account} onCancel={() => setSelected(undefined)}
-        onSaved={invalidate} onSuggest={() => { setSelected(undefined); setOutfit({ anchorId: selected.item.id }); }} />}
+        onSaved={invalidate} onRefreshAfterDelete={() => {
+          account.invalidatePhoto(selected.item.photoPath);
+          favorites.invalidate();
+          invalidate();
+        }} onSuggest={() => { setSelected(undefined); setOutfit({ anchorId: selected.item.id }); }} />}
       {showFavorites && <FavoritesScreen account={account} favorites={favorites} onClose={() => setShowFavorites(false)} />}
       {outfit && snapshot && <OutfitScreen account={account} snapshot={snapshot} anchorId={outfit.anchorId} favorites={favorites}
         onClose={() => setOutfit(undefined)} onStale={invalidate}

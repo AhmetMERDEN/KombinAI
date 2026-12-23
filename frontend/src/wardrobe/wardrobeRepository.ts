@@ -9,18 +9,18 @@ const fields = 'id,name,category,color,subtype,photoPath:photo_path,updatedAt:up
 
 export class WardrobeUnavailable extends Error {}
 
-async function request(session: Session, query: string, labels?: GarmentLabels) {
+async function request(session: Session, query: string, method: 'GET' | 'PATCH' | 'POST' = 'GET', body?: object) {
   if (!url || !key || !session.accessToken || Date.now() >= session.expiresAt) throw new Error();
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 15000);
   try {
     const response = await fetch(`${url.replace(/\/$/, '')}/rest/v1/${query}`, {
-      method: labels ? 'PATCH' : 'GET',
+      method,
       headers: {
         apikey: key, Authorization: `Bearer ${session.accessToken}`, 'Cache-Control': 'no-store',
-        ...(labels && { 'Content-Type': 'application/json', Prefer: 'return=representation' }),
+        ...(body && { 'Content-Type': 'application/json', Prefer: 'return=representation' }),
       },
-      body: JSON.stringify(labels),
+      body: JSON.stringify(body),
       signal: controller.signal,
     }).catch(() => {
       throw new WardrobeUnavailable();
@@ -67,7 +67,24 @@ export async function updateGarment(session: Session, item: Garment, labels: Gar
   const saved = await request(session,
     `garments?account_id=eq.${encodeURIComponent(session.userId)}&id=eq.${encodeURIComponent(item.id)}` +
     `&updated_at=eq.${encodeURIComponent(item.updatedAt)}&select=${fields}`,
-    { name: name.trim(), category, color, subtype } as GarmentLabels);
+    'PATCH', { name: name.trim(), category, color, subtype });
   if (saved.id !== item.id || !validGarment(session, saved)) throw new Error();
   return saved;
+}
+
+type AffectedFavorite = { id: string; names: string[] };
+export type Deletion = { result: 'preview' | 'changed' | 'deleted' | 'missing'; favorites: AffectedFavorite[] };
+
+export async function deleteGarment(session: Session, id: string, confirmed: string[] | null): Promise<Deletion> {
+  const row = await request(session, 'rpc/delete_garment', 'POST', {
+    garment_id: id, confirmed_favorite_ids: confirmed,
+  });
+  if (row.result === 'missing' || (row.result === 'deleted' && confirmed !== null)) return row;
+  if (row.result !== (confirmed === null ? 'preview' : 'changed') || !Array.isArray(row.favorites) ||
+      !row.favorites.every((favorite: AffectedFavorite) =>
+        typeof favorite.id === 'string' && !!favorite.id && Array.isArray(favorite.names) &&
+        favorite.names.length > 0 && favorite.names.every(name => typeof name === 'string' && name.trim()))) {
+    throw new Error();
+  }
+  return row;
 }
