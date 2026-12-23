@@ -25,9 +25,35 @@ işlevini çağırabilir. İşlev hesap satırını kilitler ve aynı işlemde d
 `deleting` yapıp `account_cleanup_jobs` tablosuna tek kayıt yazar.
 Tekrarlar ilk istek zamanını korur. İstemci yanıt alamazsa isteği yineleyebilir.
 
-HTTP 202, erişimin kapandığını ve işin kaydedildiğini bildirir. Dosyaları
-ve ardından Auth hesabını kaldıracak işleyici #21 kapsamındadır. Hesap satırı
+HTTP 202, erişimin kapandığını ve işin kaydedildiğini bildirir. Hesap satırı
 silinince ilişkili iş de silinir.
+
+## Zamanlanmış temizlik
+
+Sunucu `POST /functions/v1/cleanup-media` çağrısında `Authorization: Bearer <service_role JWT>`
+kullanır. Anahtarı mobil uygulamaya koymayın. Parametresiz çağrı tüm kuyruğu
+işler. Tek hesaba sınırlamak için `?account=<UUID>` ekleyin.
+
+1. `prepare_media_cleanup` 24 saati dolan taslakları kilitler ve kayıtlı
+   parçaya bağlı olanları korur. Kalan taslakları silerken fotoğraflarını
+   aynı işlemde kuyruğa ekler. Silinmekte olan hesapların Storage klasörlerini
+   de tarar. Her çağrıda en fazla 100 taslak ve 100 hesap dosyası kuyruğa girer.
+2. İşlev kuyruktan en fazla 100 yolu [Storage API ile kaldırır](https://supabase.com/docs/guides/storage/management/delete-objects).
+   `finish_media_cleanup` dosyanın artık bulunmadığını doğrulayıp işi siler.
+3. Yalnızca klasörü ve dosya kuyruğu boş olan, silme isteği kaydedilmiş
+   en fazla 10 hesap için [Auth kullanıcısını siler](https://supabase.com/docs/reference/javascript/auth-admin-deleteuser).
+   Bağlı kayıtlar yabancı anahtarlarla silinir. HTTP 204 bir turun bittiğini
+   belirtir. Geçici hatada HTTP 503 döner. Sonraki tur kalan işleri tekrar
+   dener. Bu sırada hesap erişimi kapalı kalır.
+
+Barındırılan ortamda migration ve işlev dağıtımından sonra Supabase Vault'a
+`cleanup_project_ref` adıyla proje referansını, `cleanup_service_role`
+adıyla aynı projenin `service_role` JWT'sini ekleyin. SQL Editor'da
+[schedule-cleanup.sql](scripts/schedule-cleanup.sql) dosyasını çalıştırın.
+[Supabase Cron](https://supabase.com/docs/guides/functions/schedule-functions)
+işlevi beş dakikada bir çağırır. Yerel testler zamanlayıcı gerektirmez.
+Yerel işlev sunucusu açıkken `node --test tests/cleanup-media.test.mjs`
+yalnızca testin oluşturduğu hesaplarda temizlik çalıştırır.
 
 ## Dolap ve favorilerin sahipliği
 
@@ -67,11 +93,8 @@ Sunucu aynı işlemde ilgili favorileri, bağlantılarını ve parçayı kaldır
 varsa taslağı kapatır ve fotoğraf yolunu `photo_cleanup_jobs` tablosuna yazar.
 Taslağın kapatılması, geciken bir onayın parçayı yeniden oluşturmasını engeller.
 
-Her yol için tek iş vardır. İstemci kuyruğa erişemez. Sunucuda `service_role`
-ile bekleyen işi okuyun, `wardrobe-photos` içindeki dosyayı
-[Storage API ile kaldırın](https://supabase.com/docs/guides/storage/management/delete-objects).
-Dosyanın kaldırıldığını doğruladıktan sonra iş kaydını silin. Kesinti olursa
-aynı yolu tekrar işleyebilirsiniz. Zamanlanmış temizleyici [#21](https://github.com/AhmetMERDEN/KombinAI/issues/21) kapsamındadır.
+Her yol için tek iş vardır. İstemci kuyruğa erişemez.
+[Zamanlanmış temizlik](#zamanlanmış-temizlik) bu işleri de işler.
 
 Eklenen, güncellenen veya silinen her parça kendi hesabının `wardrobe_version`
 sayacını bir artırır. Favori değişiklikleri sayacı etkilemez.
