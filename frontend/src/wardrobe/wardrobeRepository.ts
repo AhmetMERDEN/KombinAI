@@ -8,6 +8,7 @@ import { key, url } from '../../supabaseConfig';
 const fields = 'id,name,category,color,subtype,photoPath:photo_path,updatedAt:updated_at';
 
 export class WardrobeUnavailable extends Error {}
+export class InactiveAccount extends Error {}
 
 async function request(session: Session, query: string, method: 'GET' | 'PATCH' | 'POST' = 'GET', body?: object) {
   if (!url || !key || !session.accessToken || Date.now() >= session.expiresAt) throw new Error();
@@ -31,6 +32,7 @@ async function request(session: Session, query: string, method: 'GET' | 'PATCH' 
       if (controller.signal.aborted || error instanceof TypeError) throw new WardrobeUnavailable();
       throw error;
     });
+    if (query.startsWith('accounts?') && Array.isArray(rows) && rows.length === 0) throw new InactiveAccount();
     if (!Array.isArray(rows) || rows.length !== 1) throw new Error();
     return rows[0];
   } finally {

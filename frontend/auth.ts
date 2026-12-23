@@ -6,6 +6,22 @@ export type Session = {
   expiresAt: number;
 };
 
+export async function requestAccountDeletion(session: Session) {
+  if (!url || !key || !session.accessToken || Date.now() >= session.expiresAt) throw new Error();
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 15000);
+  try {
+    const response = await fetch(`${url.replace(/\/$/, '')}/functions/v1/delete-account`, {
+      method: 'POST',
+      headers: { apikey: key, Authorization: `Bearer ${session.accessToken}` },
+      signal: controller.signal,
+    });
+    if (response.status !== 202) throw new Error();
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
 export async function submitOtp(email: string, token?: string): Promise<Session | null> {
   if (!url || !key) throw new Error('Giriş ayarları eksik. Supabase bağlantısını kontrol et.');
 
