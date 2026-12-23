@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { PermissionStatus } from 'expo';
 import * as picker from 'expo-image-picker';
 import * as storage from 'expo-secure-store';
-import { Platform } from 'react-native';
+import { AppState, Platform } from 'react-native';
 
 import { Account } from '../../../session';
 import { preparePhoto } from '../preparePhoto';
@@ -23,6 +23,7 @@ jest.mock('expo-file-system', () => ({
   File: function (uri: string) { return { delete: () => mockDelete(uri) }; },
 }));
 jest.mock('../wardrobeRepository', () => ({ getWardrobe: jest.fn() }));
+jest.mock('../../favorites/favoriteRepository', () => ({ listFavorites: async () => [] }));
 jest.mock('../preparePhoto', () => ({ preparePhoto: jest.fn() }));
 
 jest.mock('../../../supabaseConfig', () => ({ url: 'https://example.test', key: 'test' }));
@@ -174,6 +175,7 @@ const originalFetch = globalThis.fetch;
 
 beforeEach(() => {
   jest.resetAllMocks();
+  jest.spyOn(AppState, 'addEventListener').mockReturnValue({ remove: jest.fn() });
   jest.mocked(preparePhoto).mockImplementation(async uri => Uint8Array.of(uri === second ? 2 : 1));
   jest.replaceProperty(Platform, 'OS', 'android');
   jest.mocked(picker.getPendingResultAsync).mockResolvedValue(null);

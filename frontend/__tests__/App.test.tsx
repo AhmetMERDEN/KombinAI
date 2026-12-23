@@ -14,6 +14,7 @@ jest.mock('expo-secure-store', () => ({
 const email = 'test@example.com';
 const request = jest.fn();
 const originalFetch = globalThis.fetch;
+jest.mock('../src/favorites/favoriteRepository', () => ({ listFavorites: async () => [] }));
 jest.mock('../supabaseConfig', () => ({ url: 'https://example.com', key: 'test-key' }));
 
 beforeEach(() => {

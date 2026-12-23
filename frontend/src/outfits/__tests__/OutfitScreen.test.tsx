@@ -8,6 +8,7 @@ import { getWardrobe } from '../../wardrobe/wardrobeRepository';
 
 jest.mock('../../../supabaseConfig', () => ({ url: 'https://example.test', key: 'test' }));
 jest.mock('../../wardrobe/wardrobeRepository', () => ({ getWardrobe: jest.fn() }));
+jest.mock('../../favorites/favoriteRepository', () => ({ listFavorites: async () => [] }));
 jest.mock('expo-secure-store', () => ({ getItemAsync: jest.fn(async () => null) }));
 
 const userId = '11111111-1111-4111-8111-111111111111';
@@ -32,7 +33,7 @@ function response(data: unknown, status = 200) {
 
 async function open(...garments: Garment[]) {
   const account = new Account({ userId, accessToken: 'session', expiresAt: Date.now() + 60000 });
-  jest.mocked(getWardrobe).mockResolvedValueOnce({ garments, version: '9007199254740993' });
+  jest.mocked(getWardrobe).mockResolvedValue({ garments, version: '9007199254740993' });
   rank.mockReset().mockResolvedValue(response(single));
   globalThis.fetch = jest.fn(async (url, options) => {
     if (String(url).includes('/storage/')) {

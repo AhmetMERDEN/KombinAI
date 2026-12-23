@@ -44,7 +44,7 @@ function validLabels(labels: GarmentLabels) {
     (labels.subtype === null || subtypes[labels.category].some(type => type === labels.subtype));
 }
 
-function validGarment(session: Session, item: Garment) {
+export function validGarment(session: Session, item: Garment) {
   return typeof item.id === 'string' && !!item.id && typeof item.updatedAt === 'string' &&
     typeof item.photoPath === 'string' && ownsPhoto(session, item.photoPath) && validLabels(item);
 }

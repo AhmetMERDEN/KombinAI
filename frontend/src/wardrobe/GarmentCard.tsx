@@ -8,6 +8,18 @@ import { categoryNames, colorNames } from './GarmentEditor';
 
 export type Selection = { item: Garment; uri?: string };
 
+export function OutfitPieces({ account, garments }: { account: Account; garments: Garment[] }) {
+  return (
+    <View style={styles.pieces}>
+      {garments.map(item => (
+        <View key={item.photoPath} style={{ width: garments.length > 2 ? '31%' : '48%' }}>
+          <GarmentCard account={account} item={item} />
+        </View>
+      ))}
+    </View>
+  );
+}
+
 export function GarmentCard({ account, item, setSelected }: {
   account: Account; item: Garment; setSelected?: Dispatch<SetStateAction<Selection | undefined>>;
 }) {
@@ -19,6 +31,7 @@ export function GarmentCard({ account, item, setSelected }: {
     void account.loadPhoto(item.photoPath, bytes => {
       if (!active) return;
       const source = 'data:image/jpeg;base64,' + fromByteArray(bytes);
+      setFailed(false);
       setUri(source);
       setSelected?.(current => current?.item === item ? { item, uri: source } : current);
     }).catch(() => { if (active) setFailed(true); });
@@ -56,6 +69,7 @@ export function GarmentCard({ account, item, setSelected }: {
 }
 
 const styles = StyleSheet.create({
+  pieces: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', columnGap: '3%', rowGap: 12 },
   card: { borderRadius: 16, borderWidth: 1, borderColor: '#DEDFD7', overflow: 'hidden', backgroundColor: '#FFFFFF' },
   pressed: { opacity: 0.7 },
   photo: { borderRadius: 12, overflow: 'hidden', aspectRatio: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#EFEFE9' },

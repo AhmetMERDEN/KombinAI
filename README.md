@@ -12,6 +12,7 @@ React 19.3.0 ve TypeScript kullanır.
   `photos.ts` oturumla fotoğraf indirmeyi, `auth.ts` kod isteklerini,
   [src/wardrobe/](frontend/src/wardrobe/) dolap listesini, fotoğraf seçimini, düzenleme formunu ve Supabase sorgularını,
   [src/outfits/](frontend/src/outfits/) aday üretimini, sıralama isteğini ve öneri ekranını,
+  [src/favorites/](frontend/src/favorites/) favori işlemlerini, listeyi ve kombin ayrıntılarını,
   `supabaseConfig.ts` bağlantı ayarlarını,
   `app.json` Android ve iOS ayarlarını tanımlar.
   `metro.config.js` ortak etiket tanımlarını `backend/supabase/functions/_shared/` dizininden yükler.
@@ -144,6 +145,23 @@ Fotoğraflar için bellekte en son kullanılan 24 MiB tutulur. Fotoğraf yoksa
 parça adı görünür. Çıkışta veya uygulama süreci kapandığında bu veriler silinir.
 Dolap henüz yüklenmediyse bağlantıyı açıp **Tekrar dene** seçeneğine dokunun.
 
+### Favoriler ve ikinci cihaz
+
+Önerinin altındaki **Favoriye ekle** düğmesi kombini hesabınıza kaydeder.
+**Dolabım** ekranında **Favoriler** seçeneğine, ardından **Kombini aç**
+düğmesine dokunun. Ayrıntıda parçaların güncel fotoğrafları, adları, kategorileri
+ve renkleri görünür. Öneriden veya ayrıntıdan **Favoriden çıkar** seçeneğini
+kullandığınızda parçalar dolapta kalır. Favori işlemleri bağlantı gerektirir.
+
+Aynı hesapla ikinci cihazda oturum açın. Dolabı, fotoğrafları ve favorileri
+yeniden veri girmeden görmelisiniz. Bir cihazda favoriyi kaldırın. Diğerinde
+**Favoriler** ekranını yeniden açın, uygulamayı ön plana getirin veya listeyi
+aşağı çekin. Kaldırdığınız kombin artık görünmemelidir.
+
+Bu akışı otomatik sınamak için `frontend/` içinde `npm test -- favorites.test.tsx`
+çalıştırın. Yerel Supabase açıkken `backend/` içinde `npm test` iki bağımsız
+oturumla favori listesini ve özel JPEG dosyasını da doğrular.
+
 ### Fotoğraf çekme ve seçme
 
 **Dolabım** ekranında **Parça ekle** ile [fotoğraf ekranını](frontend/src/wardrobe/PhotoIntakeScreen.tsx)
@@ -221,6 +239,7 @@ Testing Library ile çalışır. Yeni testleri `Bilesen.test.tsx` biçiminde adl
 Dolap sorgularının ve fotoğraf ekranının testleri `frontend/src/wardrobe/__tests__/`
 altında `*.test.ts` ve `*.test.tsx` biçimindedir. Kombin testleri
 `frontend/src/outfits/__tests__/` altında `*.test.ts` ve `*.test.tsx` biçimindedir.
+Favori ekranı testleri `frontend/src/favorites/__tests__/` altında `*.test.tsx` biçimindedir.
 `npm test` tümünü, `npm test -- buildCandidates.test.ts` aday üretimini,
 `npm test -- OutfitScreen.test.tsx` öneri ve yeniden deneme akışlarını,
 `npm test -- App.test.tsx` çevrimdışı yenilemeyi ve hesap ayrımını sınar.

@@ -204,6 +204,39 @@ test('etiketler ve dolap sürümü ikinci oturumda günceldir, başka hesap par�
   assert.deepEqual(await api(wardrobe, await owner.login()), [after]);
 });
 
+test('ikinci oturum dolabı, favoriyi ve fotoğrafını yükler, kaldırma iki oturuma da yansır', async t => {
+  const owner = await createAccount(t);
+  const [item] = await api('/rest/v1/garments', server, 'POST', {
+    account_id: owner.id, name: 'Elbise', category: 'one_piece', color: 'blue',
+  });
+  const list = headers => api('/rest/v1/rpc/list_favorites', headers, 'POST', {});
+  try {
+    assert.ok((await upload(item.photo_path, server)).ok);
+    const id = await api('/rest/v1/rpc/save_favorite', owner.headers, 'POST', { garment_ids: [item.id] });
+    const second = await owner.login();
+    const wardrobe = await api('/rest/v1/garments?select=id,name,photo_path', second);
+    assert.deepEqual(wardrobe, [{ id: item.id, name: 'Elbise', photo_path: item.photo_path }]);
+    const favorites = await list(second);
+    assert.equal(favorites.length, 1);
+    assert.equal(favorites[0].id, id);
+    const [piece] = favorites[0].garments;
+    assert.equal(piece.id, item.id);
+    assert.equal(piece.photo_path, item.photo_path);
+    await expectPhoto(piece.photo_path, second);
+    assert.deepEqual(await list(owner.headers), favorites);
+    const removed = await fetch(base + '/rest/v1/rpc/remove_favorite', {
+      method: 'POST', headers: { ...second, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ favorite_id: id }),
+    });
+    assert.ok(removed.ok);
+    assert.deepEqual(await list(owner.headers), []);
+    assert.deepEqual(await list(second), []);
+    await expectPhoto(item.photo_path, owner.headers);
+  } finally {
+    await api(`${objects}/${bucket}`, server, 'DELETE', { prefixes: [item.photo_path] });
+  }
+});
+
 test('taslaktan parçaya geçişte fotoğraf yalnızca aktif sahibine açık kalır', async t => {
   const owner = await createAccount(t);
   const other = await createAccount(t);
