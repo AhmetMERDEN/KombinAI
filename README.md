@@ -93,7 +93,8 @@ Parça veya taslak fotoğrafını `account.loadPhoto(photoPath, show)` ile indir
 **Silmeyi onayla** ile sunucu [silme isteğini](backend/README.md#hesap-silme-isteği)
 kaydettiğinde uygulama oturumu ve önbelleği temizler. Diğer cihazların sunucu
 erişimi hemen kapanır. Uygulama dolabı yeniden sorguladığında kapalı hesabın
-yerel oturumunu da temizler.
+yerel oturumunu da temizler. [Zamanlanmış temizlik](backend/README.md#zamanlanmış-temizlik)
+önce fotoğrafları, ardından Auth hesabını ve bağlı verileri kaldırır.
 
 ### Dolabı görüntüleme ve düzenleme
 

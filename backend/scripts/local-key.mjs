@@ -15,6 +15,12 @@ export function localPublishableKey() {
   return key;
 }
 
+export function localServiceRoleKey() {
+  const key = localStatus().SERVICE_ROLE_KEY;
+  if (!key) throw new Error('Yerel service_role anahtarı bulunamadı.');
+  return key;
+}
+
 export function localSecretKey() {
   const key = localStatus().SECRET_KEY;
   if (!/^sb_secret_[\w-]+$/.test(key)) {

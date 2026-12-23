@@ -18,7 +18,10 @@ export async function createAccount(t) {
   const email = `photo-${crypto.randomUUID()}@example.com`;
   const password = crypto.randomUUID();
   const { id } = await api('/auth/v1/admin/users', server, 'POST', { email, password, email_confirm: true });
-  t.after(() => api(`/auth/v1/admin/users/${id}`, server, 'DELETE'));
+  t.after(async () => {
+    const response = await fetch(`${base}/auth/v1/admin/users/${id}`, { method: 'DELETE', headers: server });
+    assert.ok(response.ok || response.status === 404);
+  });
   async function login() {
     const session = await api('/auth/v1/token?grant_type=password', client, 'POST', { email, password });
     assert.equal(session.user.id, id);
