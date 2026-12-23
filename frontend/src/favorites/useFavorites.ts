@@ -37,6 +37,11 @@ export function useFavorites(account: Account, screen: 'wardrobe' | 'outfits' | 
     refresh();
   }, [refresh, screen]);
 
+  function invalidate() {
+    setItems(undefined);
+    refresh();
+  }
+
   async function toggle(garments: Garment[], existing?: Favorite) {
     if (!items || loading || writing.current) return;
     writing.current = true;
@@ -49,7 +54,7 @@ export function useFavorites(account: Account, screen: 'wardrobe' | 'outfits' | 
         await removeFavorite(account.session, existing.id);
         return null;
       }, saved => {
-        setItems(saved ? [saved, ...items] : items.filter(item => item.id !== existing?.id));
+        setItems(current => current && (saved ? [saved, ...current] : current.filter(item => item.id !== existing?.id)));
       });
     } catch {
       failed = true;
@@ -64,7 +69,7 @@ export function useFavorites(account: Account, screen: 'wardrobe' | 'outfits' | 
     }
   }
 
-  return { items, loading, saving, error, refresh, toggle };
+  return { items, loading, saving, error, refresh, invalidate, toggle };
 }
 
 export type Favorites = ReturnType<typeof useFavorites>;

@@ -285,6 +285,17 @@ test('fotoğraf önbelleği 24 MiB sınırında en son kullanılanları tutar', 
   expect([...account.cache.photos!.keys()]).toEqual([paths[2], paths[3], paths[0], paths[4]]);
 });
 
+test('parça silindikten sonra gelen fotoğraf önbelleğe geri dönmez', async () => {
+  const account = new Account(owner);
+  const show = jest.fn();
+  request.mockResolvedValueOnce(photo);
+  const late = account.loadPhoto(path, show);
+  account.invalidatePhoto(path);
+  await late;
+  expect(show).not.toHaveBeenCalled();
+  expect(account.cache.photos?.get(path)).toBeUndefined();
+});
+
 test('JPEG olmayan yanıtı fotoğraf olarak saklamaz', async () => {
   const account = new Account({ ...session, userId: ownerId });
   request.mockResolvedValueOnce({ ...photo, headers: { get: () => 'text/html' } });

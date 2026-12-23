@@ -5,7 +5,7 @@ import {
   categories, colors, subtypes, type Category, type Color, type Garment, type GarmentLabels,
 } from '../../../backend/supabase/functions/_shared/domain';
 import type { Account } from '../../session';
-import { updateGarment } from './wardrobeRepository';
+import { deleteGarment, updateGarment } from './wardrobeRepository';
 
 export const categoryNames: Record<Category, string> = {
   top: 'Üst', bottom: 'Alt', one_piece: 'Tek parça', outerwear: 'Dış giyim',
@@ -79,14 +79,15 @@ export function GarmentFields({ labels, onChange, disabled }: {
   );
 }
 
-export function GarmentEditor({ account, item, uri, onCancel, onSaved, onSuggest }: {
+export function GarmentEditor({ account, item, uri, onCancel, onSaved, onDeleted, onSuggest }: {
   account: Account; item: Garment; uri?: string; onCancel: () => void; onSaved: () => void;
-  onSuggest: () => void;
+  onDeleted: () => void; onSuggest: () => void;
 }) {
   const [labels, setLabels] = useState<GarmentLabels>(item);
   const { name, category, color, subtype } = labels;
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [deletion, setDeletion] = useState<Awaited<ReturnType<typeof deleteGarment>> | 'loading' | 'error'>();
   const changed = name.trim() !== item.name || category !== item.category ||
     color !== item.color || subtype !== item.subtype;
   const disabled = busy || !changed || !name.trim();
@@ -101,6 +102,69 @@ export function GarmentEditor({ account, item, uri, onCancel, onSaved, onSuggest
       setBusy(false);
       setFailed(true);
     }
+  }
+
+  async function remove(confirmed: string[] | null) {
+    if (busy) return;
+    setBusy(true);
+    setDeletion('loading');
+    try {
+      await account.run(() => deleteGarment(account.session, item.id, confirmed), response => {
+        if (response.result === 'deleted' || response.result === 'missing') onDeleted();
+        else setDeletion(response);
+      });
+    } catch {
+      setDeletion('error');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (deletion) {
+    const cancel = () => { if (!busy) setDeletion(undefined); };
+    return (
+      <Modal animationType="slide" onRequestClose={cancel}>
+        <ScrollView key="delete" contentContainerStyle={styles.page}>
+          <View style={styles.content}>
+            <Text accessibilityRole="header" style={styles.title}>Parça silinsin mi?</Text>
+            {uri && <Image source={{ uri }} resizeMode="contain" style={styles.image} accessibilityLabel={item.name} />}
+            <Text style={styles.description}>“{item.name}” ve fotoğrafı kalıcı olarak silinecek.</Text>
+            {deletion === 'loading' ? (
+              <Text accessibilityLiveRegion="polite" style={styles.label}>İşlem sürüyor…</Text>
+            ) : deletion === 'error' ? (
+              <>
+                <Text accessibilityRole="alert" style={styles.error}>İşlem doğrulanamadı. Favorileri yeniden kontrol et.</Text>
+                <Pressable accessibilityRole="button" style={styles.suggest} onPress={() => void remove(null)}>
+                  <Text style={styles.label}>Tekrar dene</Text>
+                </Pressable>
+              </>
+            ) : (
+              <>
+                {deletion.result === 'changed' && (
+                  <Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={styles.error}>
+                    Favoriler değişti. Güncel listeyi kontrol edip yeniden onayla.
+                  </Text>
+                )}
+                <View style={styles.form}>
+                  <Text style={styles.label}>{deletion.favorites.length
+                    ? 'Favorilerden kaldırılacak kombinler' : 'Bu parçayı içeren favorin yok.'}</Text>
+                  {deletion.favorites.map(favorite => (
+                    <Text key={favorite.id} style={styles.description}>{favorite.names.join(' · ')}</Text>
+                  ))}
+                </View>
+                <Pressable accessibilityRole="button" style={[styles.suggest, styles.danger]}
+                  onPress={() => void remove(deletion.favorites.map(favorite => favorite.id))}>
+                  <Text style={[styles.label, styles.white]}>Silmeyi onayla</Text>
+                </Pressable>
+              </>
+            )}
+            <Pressable accessibilityRole="button" disabled={busy} style={styles.suggest} onPress={cancel}>
+              <Text style={styles.label}>Vazgeç</Text>
+            </Pressable>
+          </View>
+        </ScrollView>
+      </Modal>
+    );
   }
 
   return (
@@ -133,6 +197,9 @@ export function GarmentEditor({ account, item, uri, onCancel, onSaved, onSuggest
               <Text style={[styles.label, styles.white]}>{busy ? 'Kaydediliyor…' : 'Kaydet'}</Text>
             </Pressable>
           </View>
+          <Pressable accessibilityRole="button" style={styles.suggest} disabled={busy} onPress={() => void remove(null)}>
+            <Text style={styles.error}>Parçayı sil</Text>
+          </Pressable>
         </View>
       </ScrollView>
     </Modal>
@@ -159,4 +226,6 @@ const styles = StyleSheet.create({
   disabled: { opacity: 0.55 },
   white: { color: '#FFFFFF' },
   error: { color: '#9F3023', fontSize: 15 },
+  danger: { backgroundColor: '#9F3023' },
+  description: { color: '#20241F', fontSize: 17, lineHeight: 24 },
 });

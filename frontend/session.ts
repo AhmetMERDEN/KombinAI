@@ -46,6 +46,7 @@ const photoBudget = 24 * 1024 * 1024;
 // Each login owns a distinct instance, even when the same user signs in again.
 export class Account {
   private closed = false;
+  private readonly pendingPhotos = new Set<{ path: string }>();
   readonly cache: Partial<AccountCache> = {};
 
   constructor(readonly session: Session) {}
@@ -62,13 +63,19 @@ export class Account {
 
   invalidatePhoto(path: string) {
     this.cache.photos?.delete(path);
+    for (const request of this.pendingPhotos) {
+      if (request.path === path) this.pendingPhotos.delete(request);
+    }
   }
 
   loadPhoto(path: string, show: (bytes: Uint8Array) => void) {
+    const request = { path };
+    this.pendingPhotos.add(request);
     return this.run(async () => {
       if (!ownsPhoto(this.session, path)) throw new Error('Fotoğraf indirilemedi.');
       return this.cache.photos?.get(path) ?? downloadPhoto(this.session, path);
     }, bytes => {
+      if (!this.pendingPhotos.has(request)) return;
       const photos = this.cache.photos ??= new Map<string, Uint8Array>();
       photos.delete(path);
       photos.set(path, bytes);
@@ -80,7 +87,7 @@ export class Account {
         size -= photo.byteLength;
       }
       show(bytes);
-    });
+    }).finally(() => this.pendingPhotos.delete(request));
   }
 
   load<K extends keyof AccountCache>(name: K, request: () => Promise<AccountCache[K]>, show?: (data: AccountCache[K]) => void) {

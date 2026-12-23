@@ -27,7 +27,7 @@ güncelleyebilir. Bilinmeyen renk `unknown`, bilinmeyen tür `null` olur.
 Fotoğraf yollarını, kayıt oluşturmayı, favori işlemlerini ve silmeyi sunucu yönetir.
 Sunucu satır politikalarını atlayabildiği için taslak ve favori bağlantılarının
 yabancı anahtarları `account_id` içerir. Böylece farklı hesaplar birbirinin
-parçalarına bağlanamaz. Bir parçayı silmeden önce ilgili favoriler kaldırılmalıdır.
+parçalarına bağlanamaz.
 
 Aktif oturumla Supabase RPC çağrıları yapın. Hesap kimliği oturumdan alınır.
 
@@ -40,6 +40,25 @@ Aktif oturumla Supabase RPC çağrıları yapın. Hesap kimliği oturumdan alın
   alanındaki `photo_path` yolunu içerir.
 - `remove_favorite(favorite_id uuid)` yalnızca kendi favorinizi ve bağlantılarını
   kaldırır. Parçalar ve fotoğraflar dolapta kalır. Tekrar çağırmak güvenlidir.
+- `delete_garment(garment_id uuid, confirmed_favorite_ids uuid[])` tek satırda
+  `result` ve `favorites` döndürür. Önizleme için ikinci parametreyi `null`
+  gönderin. `preview` yanıtındaki her favori, `id` ve parça adlarını içeren
+  `names` dizisini taşır. Onayda bu kimlikleri gönderin. Boş dizi, parçanın
+  hiçbir favoride yer almadığını onaylar. Kimlikler değişmişse `changed`
+  güncel listeyi döndürür ve hiçbir şey silmez. Kullanıcıdan tekrar onay alın.
+  Başarılı silme `deleted`, hesapta bulunmayan parça `missing` döndürür.
+
+Favori yazma işlemleri ve parça silme aynı [hesap satırını kilitler](https://www.postgresql.org/docs/17/explicit-locking.html#LOCKING-ROWS).
+Böylece sunucu onayı denetledikten sonra başka bir oturum araya giremez.
+Sunucu aynı işlemde ilgili favorileri, bağlantılarını ve parçayı kaldırır,
+varsa taslağı kapatır ve fotoğraf yolunu `photo_cleanup_jobs` tablosuna yazar.
+Taslağın kapatılması, geciken bir onayın parçayı yeniden oluşturmasını engeller.
+
+Her yol için tek iş vardır. İstemci kuyruğa erişemez. Sunucuda `service_role`
+ile bekleyen işi okuyun, `wardrobe-photos` içindeki dosyayı
+[Storage API ile kaldırın](https://supabase.com/docs/guides/storage/management/delete-objects).
+Dosyanın kaldırıldığını doğruladıktan sonra iş kaydını silin. Kesinti olursa
+aynı yolu tekrar işleyebilirsiniz. Zamanlanmış temizleyici [#21](https://github.com/AhmetMERDEN/KombinAI/issues/21) kapsamındadır.
 
 Eklenen, güncellenen veya silinen her parça kendi hesabının `wardrobe_version`
 sayacını bir artırır. Favori değişiklikleri sayacı etkilemez.
