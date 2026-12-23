@@ -164,7 +164,7 @@ export function WardrobeScreen({ account, onLogout }: { account: Account; onLogo
         )}
       </View>
       {selected && <GarmentEditor {...selected} account={account} onCancel={() => setSelected(undefined)}
-        onSaved={invalidate} onDeleted={() => {
+        onSaved={invalidate} onRefreshAfterDelete={() => {
           account.invalidatePhoto(selected.item.photoPath);
           favorites.invalidate();
           invalidate();

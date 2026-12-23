@@ -5,7 +5,7 @@ import {
   categories, colors, subtypes, type Category, type Color, type Garment, type GarmentLabels,
 } from '../../../backend/supabase/functions/_shared/domain';
 import type { Account } from '../../session';
-import { deleteGarment, updateGarment } from './wardrobeRepository';
+import { type Deletion, deleteGarment, updateGarment } from './wardrobeRepository';
 
 export const categoryNames: Record<Category, string> = {
   top: 'Üst', bottom: 'Alt', one_piece: 'Tek parça', outerwear: 'Dış giyim',
@@ -79,15 +79,15 @@ export function GarmentFields({ labels, onChange, disabled }: {
   );
 }
 
-export function GarmentEditor({ account, item, uri, onCancel, onSaved, onDeleted, onSuggest }: {
+export function GarmentEditor({ account, item, uri, onCancel, onSaved, onRefreshAfterDelete, onSuggest }: {
   account: Account; item: Garment; uri?: string; onCancel: () => void; onSaved: () => void;
-  onDeleted: () => void; onSuggest: () => void;
+  onRefreshAfterDelete: () => void; onSuggest: () => void;
 }) {
   const [labels, setLabels] = useState<GarmentLabels>(item);
   const { name, category, color, subtype } = labels;
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
-  const [deletion, setDeletion] = useState<Awaited<ReturnType<typeof deleteGarment>> | 'loading' | 'error'>();
+  const [deletion, setDeletion] = useState<Deletion | 'loading' | 'error' | 'uncertain'>();
   const changed = name.trim() !== item.name || category !== item.category ||
     color !== item.color || subtype !== item.subtype;
   const disabled = busy || !changed || !name.trim();
@@ -110,18 +110,22 @@ export function GarmentEditor({ account, item, uri, onCancel, onSaved, onDeleted
     setDeletion('loading');
     try {
       await account.run(() => deleteGarment(account.session, item.id, confirmed), response => {
-        if (response.result === 'deleted' || response.result === 'missing') onDeleted();
+        if (response.result === 'deleted' || response.result === 'missing') onRefreshAfterDelete();
         else setDeletion(response);
       });
     } catch {
-      setDeletion('error');
+      setDeletion(confirmed !== null || deletion === 'uncertain' ? 'uncertain' : 'error');
     } finally {
       setBusy(false);
     }
   }
 
   if (deletion) {
-    const cancel = () => { if (!busy) setDeletion(undefined); };
+    const cancel = () => {
+      if (busy) return;
+      if (deletion === 'uncertain') onRefreshAfterDelete();
+      else setDeletion(undefined);
+    };
     return (
       <Modal animationType="slide" onRequestClose={cancel}>
         <ScrollView key="delete" contentContainerStyle={styles.page}>
@@ -131,7 +135,7 @@ export function GarmentEditor({ account, item, uri, onCancel, onSaved, onDeleted
             <Text style={styles.description}>“{item.name}” ve fotoğrafı kalıcı olarak silinecek.</Text>
             {deletion === 'loading' ? (
               <Text accessibilityLiveRegion="polite" style={styles.label}>İşlem sürüyor…</Text>
-            ) : deletion === 'error' ? (
+            ) : deletion === 'error' || deletion === 'uncertain' ? (
               <>
                 <Text accessibilityRole="alert" style={styles.error}>İşlem doğrulanamadı. Favorileri yeniden kontrol et.</Text>
                 <Pressable accessibilityRole="button" style={styles.suggest} onPress={() => void remove(null)}>

@@ -73,7 +73,7 @@ export async function updateGarment(session: Session, item: Garment, labels: Gar
 }
 
 type AffectedFavorite = { id: string; names: string[] };
-type Deletion = { result: 'preview' | 'changed' | 'deleted' | 'missing'; favorites: AffectedFavorite[] };
+export type Deletion = { result: 'preview' | 'changed' | 'deleted' | 'missing'; favorites: AffectedFavorite[] };
 
 export async function deleteGarment(session: Session, id: string, confirmed: string[] | null): Promise<Deletion> {
   const row = await request(session, 'rpc/delete_garment', 'POST', {

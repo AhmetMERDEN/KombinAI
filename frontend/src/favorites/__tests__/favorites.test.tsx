@@ -109,6 +109,22 @@ test('silme sonrası favoriler yenilenirken eski kombin açılmaz', async () => 
   expect(screen.getByText('Henüz favorin yok.')).toBeOnTheScreen();
 });
 
+test('silme yanıtı kaybolduğunda vazgeçmek güncel dolabı ve favorileri getirir', async () => {
+  const account = await open();
+  await press('Gömlek');
+  rpc.mockResolvedValueOnce(response([{ result: 'preview', favorites: [] }]));
+  await press('Parçayı sil');
+  wardrobe = garments.slice(1);
+  rpc.mockRejectedValueOnce(new TypeError());
+  await press('Silmeyi onayla');
+  expect(screen.getByRole('alert')).toBeOnTheScreen();
+  await press('Vazgeç');
+  expect(screen.queryByText('Parça ayrıntıları')).toBeNull();
+  expect(screen.getByText('1 parça')).toBeOnTheScreen();
+  expect(rpc).toHaveBeenLastCalledWith('list_favorites', expect.anything());
+  expect(account.cache.photos?.has(garments[0].photoPath)).toBe(false);
+});
+
 test('önizleme başarısızsa silmeyi engeller, vazgeçince parça ayrıntılarına döner', async () => {
   await open();
   await press('Gömlek');
