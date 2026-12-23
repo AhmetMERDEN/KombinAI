@@ -3,7 +3,8 @@ import { ActivityIndicator, BackHandler, Pressable, ScrollView, StyleSheet, Text
 
 import type { Category, WardrobeSnapshot } from '../../../backend/supabase/functions/_shared/domain';
 import type { Account } from '../../session';
-import { GarmentCard } from '../wardrobe/GarmentCard';
+import type { Favorites } from '../favorites/useFavorites';
+import { OutfitPieces } from '../wardrobe/GarmentCard';
 import { recommendOutfits, type Recommendation } from './recommendOutfits';
 
 function missingMessage(missing: Category[], anchor?: Category) {
@@ -13,7 +14,8 @@ function missingMessage(missing: Category[], anchor?: Category) {
   return `Kombin oluşturmak için bir ${piece} parça veya tek parça bir kıyafet ekle.`;
 }
 
-export function OutfitScreen({ account, snapshot, anchorId, onClose, onAdd, onStale }: {
+export function OutfitScreen({ account, snapshot, anchorId, onClose, onAdd, onStale, favorites }: {
+  favorites: Favorites;
   account: Account; snapshot: WardrobeSnapshot; anchorId?: string;
   onClose: () => void; onAdd: () => void; onStale: () => void;
 }) {
@@ -80,19 +82,33 @@ export function OutfitScreen({ account, snapshot, anchorId, onClose, onAdd, onSt
               </Pressable>
             </View>
           )}
-          {result && 'outfits' in result && result.outfits.map(({ code, garments, reason }, index) => (
-            <View key={code} testID={`outfit-${index + 1}`} style={styles.card}>
-              <Text accessibilityRole="header" style={styles.heading}>{index + 1}. kombin</Text>
-              <View style={styles.pieces}>
-                {garments.map(item => (
-                  <View key={item.id} style={{ width: garments.length > 2 ? '31%' : '48%' }}>
-                    <GarmentCard account={account} item={item} />
-                  </View>
-                ))}
-              </View>
-              <Text style={styles.body}>{reason}</Text>
+          {result && 'outfits' in result && !!favorites.error && (
+            <View style={styles.notice}>
+              <Text accessibilityRole="alert" style={styles.body}>{favorites.error}</Text>
+              {!favorites.items && (
+                <Pressable accessibilityRole="button" style={styles.retry} onPress={favorites.refresh}>
+                  <Text style={styles.link}>Favorileri yenile</Text>
+                </Pressable>
+              )}
             </View>
-          ))}
+          )}
+          {result && 'outfits' in result && result.outfits.map(({ code, garments, reason }, index) => {
+            const saved = favorites.items?.find(item => item.garments.length === garments.length &&
+              item.garments.every(piece => garments.some(other => other.id === piece.id)));
+            return (
+              <View key={code} testID={`outfit-${index + 1}`} style={styles.card}>
+                <Text accessibilityRole="header" style={styles.heading}>{index + 1}. kombin</Text>
+                <OutfitPieces account={account} garments={garments} />
+                <Text style={styles.body}>{reason}</Text>
+                {favorites.items && (
+                  <Pressable accessibilityRole="button" style={styles.button} disabled={favorites.loading || favorites.saving}
+                    onPress={() => void favorites.toggle(garments, saved)}>
+                    <Text style={styles.label}>{saved ? 'Favoriden çıkar' : 'Favoriye ekle'}</Text>
+                  </Pressable>
+                )}
+              </View>
+            );
+          })}
           {result?.status === 'missing' && (
             <View style={styles.card}>
               <Text style={styles.body}>{missingMessage(result.missing, anchor?.category)}</Text>
@@ -127,7 +143,6 @@ const styles = StyleSheet.create({
   heading: { color: '#344E41', fontSize: 18, fontWeight: '600' },
   notice: { backgroundColor: '#E6EDE3', borderRadius: 16, padding: 16, paddingBottom: 4, gap: 6 },
   retry: { minHeight: 44, alignSelf: 'flex-start', justifyContent: 'center' },
-  pieces: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', columnGap: '3%', rowGap: 12 },
   body: { color: '#20241F', fontSize: 17, lineHeight: 24 },
   button: { minHeight: 52, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: '#344E41' },
   label: { color: '#FFFFFF', fontSize: 16, fontWeight: '600' },

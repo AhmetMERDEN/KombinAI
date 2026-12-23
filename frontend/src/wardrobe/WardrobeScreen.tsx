@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
-  ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View,
+  ActivityIndicator, AppState, FlatList, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View,
 } from 'react-native';
 
 import { categories, type Category, type WardrobeSnapshot } from '../../../backend/supabase/functions/_shared/domain';
 import type { Account } from '../../session';
+import { FavoritesScreen } from '../favorites/FavoritesScreen';
+import { useFavorites } from '../favorites/useFavorites';
 import { OutfitScreen } from '../outfits/OutfitScreen';
 import { GarmentCard, type Selection } from './GarmentCard';
 import { categoryNames, GarmentEditor } from './GarmentEditor';
@@ -20,7 +22,10 @@ export function WardrobeScreen({ account, onLogout }: { account: Account; onLogo
   const [selected, setSelected] = useState<Selection>();
   const [intake, setIntake] = useState<{ uri?: string; failed?: boolean }>();
   const [outfit, setOutfit] = useState<{ anchorId?: string }>();
-  const modalOpen = !!intake || !!selected || !!outfit;
+  const [showFavorites, setShowFavorites] = useState(false);
+  const screen = showFavorites ? 'favorites' : outfit ? 'outfits' : 'wardrobe';
+  const favorites = useFavorites(account, screen);
+  const modalOpen = !!intake || !!selected || screen !== 'wardrobe';
   const { width } = useWindowDimensions();
   const columns = width >= 768 ? 4 : 2;
   const contentWidth = Math.min(width, 1000) - 32;
@@ -37,20 +42,36 @@ export function WardrobeScreen({ account, onLogout }: { account: Account; onLogo
     return () => { active = false; };
   }, [account]);
 
+  const refreshFavorites = favorites.refresh;
   useEffect(() => {
+    const subscription = AppState.addEventListener('change', state => {
+      if (state !== 'active') return;
+      refreshFavorites();
+      if (screen === 'wardrobe' && !selected && !intake) setAttempt(value => value + 1);
+    });
+    return () => subscription.remove();
+  }, [screen, selected, intake, refreshFavorites]);
+
+  useEffect(() => {
+    if (screen !== 'wardrobe') return;
     let active = true;
     void account.run(() => getWardrobe(account.session), data => {
       if (!active) return;
       account.cache.wardrobe = data;
+      setFailed(false);
+      setFilter(current => data.garments.some(item => item.category === current) ? current : null);
       setSnapshot(data);
     }).catch(error => {
       if (!active) return;
       if (error instanceof WardrobeUnavailable) setSnapshot(account.cache.wardrobe);
-      else account.invalidateWardrobe();
+      else {
+        account.invalidateWardrobe();
+        setSnapshot(undefined);
+      }
       setFailed(true);
     });
     return () => { active = false; };
-  }, [account, attempt]);
+  }, [account, attempt, screen]);
 
   const reload = useCallback(() => {
     setOutfit(undefined);
@@ -72,10 +93,13 @@ export function WardrobeScreen({ account, onLogout }: { account: Account; onLogo
 
   return (
     <View style={styles.page}>
-      <View style={[styles.content, outfit && styles.hidden]} accessibilityElementsHidden={modalOpen}
+      <View style={[styles.content, screen !== 'wardrobe' && styles.hidden]} accessibilityElementsHidden={modalOpen}
         importantForAccessibility={modalOpen ? 'no-hide-descendants' : 'auto'}>
         <View style={styles.row}>
           <Text style={styles.brand}>KombinAI</Text>
+          <Pressable accessibilityRole="button" onPress={() => setShowFavorites(true)} style={styles.link}>
+            <Text style={styles.label}>Favoriler</Text>
+          </Pressable>
           <Pressable accessibilityRole="button" onPress={onLogout} style={styles.link}>
             <Text style={styles.label}>Çıkış yap</Text>
           </Pressable>
@@ -91,6 +115,9 @@ export function WardrobeScreen({ account, onLogout }: { account: Account; onLogo
             </Pressable>
           )}
         </View>
+        {favorites.items && !!favorites.error && (
+          <Text accessibilityRole="alert" style={styles.error}>{favorites.error}</Text>
+        )}
         {failed && snapshot && (
           <Text accessibilityLiveRegion="polite" style={styles.caption}>Son yüklenen dolap gösteriliyor. Yenilemek için aşağı çek.</Text>
         )}
@@ -138,7 +165,8 @@ export function WardrobeScreen({ account, onLogout }: { account: Account; onLogo
       </View>
       {selected && <GarmentEditor {...selected} account={account} onCancel={() => setSelected(undefined)}
         onSaved={invalidate} onSuggest={() => { setSelected(undefined); setOutfit({ anchorId: selected.item.id }); }} />}
-      {outfit && snapshot && <OutfitScreen account={account} snapshot={snapshot} anchorId={outfit.anchorId}
+      {showFavorites && <FavoritesScreen account={account} favorites={favorites} onClose={() => setShowFavorites(false)} />}
+      {outfit && snapshot && <OutfitScreen account={account} snapshot={snapshot} anchorId={outfit.anchorId} favorites={favorites}
         onClose={() => setOutfit(undefined)} onStale={invalidate}
         onAdd={() => { setOutfit(undefined); setIntake({}); }} />}
       {intake && <PhotoIntakeScreen account={account} initialUri={intake.uri} initialFailure={intake.failed}
@@ -168,4 +196,5 @@ const styles = StyleSheet.create({
   suggest: { minHeight: 52, alignItems: 'center', justifyContent: 'center', borderRadius: 14,
     marginTop: 12, marginBottom: 36 },
   caption: { color: '#58665C', fontSize: 14 },
+  error: { color: '#9F3023', fontSize: 15, marginBottom: 12 },
 });
