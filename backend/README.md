@@ -29,6 +29,18 @@ Sunucu satır politikalarını atlayabildiği için taslak ve favori bağlantıl
 yabancı anahtarları `account_id` içerir. Böylece farklı hesaplar birbirinin
 parçalarına bağlanamaz. Bir parçayı silmeden önce ilgili favoriler kaldırılmalıdır.
 
+Aktif oturumla Supabase RPC çağrıları yapın. Hesap kimliği oturumdan alınır.
+
+- `save_favorite(garment_ids uuid[])` sıralama servisiyle aynı sınırı kullanır.
+  Dolabınızdaki 1–5 farklı parçayı tek işlemde kaydeder. Aynı parçalar farklı
+  sırada gönderilse bile mevcut favorinin UUID değerini döndürür. Boş, tekrarlı
+  veya başka hesaba ait kimlik içeren istekler `22023` hatası alır.
+- `list_favorites()` en yeni kayıt önce gelecek şekilde `id`, `created_at` ve
+  `garments` döndürür. Her parça güncel etiketlerini ve özel `wardrobe-photos`
+  alanındaki `photo_path` yolunu içerir.
+- `remove_favorite(favorite_id uuid)` yalnızca kendi favorinizi ve bağlantılarını
+  kaldırır. Parçalar ve fotoğraflar dolapta kalır. Tekrar çağırmak güvenlidir.
+
 Eklenen, güncellenen veya silinen her parça kendi hesabının `wardrobe_version`
 sayacını bir artırır. Favori değişiklikleri sayacı etkilemez.
 
