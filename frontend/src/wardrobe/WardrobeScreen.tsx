@@ -5,6 +5,7 @@ import {
 
 import { categories, type Category, type WardrobeSnapshot } from '../../../backend/supabase/functions/_shared/domain';
 import type { Account } from '../../session';
+import { AccountScreen } from '../account/AccountScreen';
 import { FavoritesScreen } from '../favorites/FavoritesScreen';
 import { useFavorites } from '../favorites/useFavorites';
 import { OutfitScreen } from '../outfits/OutfitScreen';
@@ -12,7 +13,7 @@ import { GarmentCard, type Selection } from './GarmentCard';
 import { categoryNames, GarmentEditor } from './GarmentEditor';
 import { PhotoIntakeScreen } from './PhotoIntakeScreen';
 import { pickPhoto } from './photoPicker';
-import { getWardrobe, WardrobeUnavailable } from './wardrobeRepository';
+import { getWardrobe, InactiveAccount, WardrobeUnavailable } from './wardrobeRepository';
 
 export function WardrobeScreen({ account, onLogout }: { account: Account; onLogout: () => void }) {
   const [snapshot, setSnapshot] = useState<WardrobeSnapshot>();
@@ -23,6 +24,7 @@ export function WardrobeScreen({ account, onLogout }: { account: Account; onLogo
   const [intake, setIntake] = useState<{ uri?: string; failed?: boolean }>();
   const [outfit, setOutfit] = useState<{ anchorId?: string }>();
   const [showFavorites, setShowFavorites] = useState(false);
+  const [showAccount, setShowAccount] = useState(false);
   const screen = showFavorites ? 'favorites' : outfit ? 'outfits' : 'wardrobe';
   const favorites = useFavorites(account, screen);
   const modalOpen = !!intake || !!selected || screen !== 'wardrobe';
@@ -63,6 +65,7 @@ export function WardrobeScreen({ account, onLogout }: { account: Account; onLogo
       setSnapshot(data);
     }).catch(error => {
       if (!active) return;
+      if (error instanceof InactiveAccount) return onLogout();
       if (error instanceof WardrobeUnavailable) setSnapshot(account.cache.wardrobe);
       else {
         account.invalidateWardrobe();
@@ -71,7 +74,7 @@ export function WardrobeScreen({ account, onLogout }: { account: Account; onLogo
       setFailed(true);
     });
     return () => { active = false; };
-  }, [account, attempt, screen]);
+  }, [account, attempt, screen, onLogout]);
 
   const reload = useCallback(() => {
     setOutfit(undefined);
@@ -87,6 +90,10 @@ export function WardrobeScreen({ account, onLogout }: { account: Account; onLogo
     reload();
   }, [account, reload]);
 
+  if (showAccount) {
+    return <AccountScreen account={account} onClose={() => setShowAccount(false)} onLogout={onLogout} />;
+  }
+
   const items = snapshot?.garments ?? [];
   const visible = filter ? items.filter(item => item.category === filter) : items;
   const filters = [null, ...categories.filter(category => items.some(item => item.category === category))];
@@ -100,8 +107,8 @@ export function WardrobeScreen({ account, onLogout }: { account: Account; onLogo
           <Pressable accessibilityRole="button" onPress={() => setShowFavorites(true)} style={styles.link}>
             <Text style={styles.label}>Favoriler</Text>
           </Pressable>
-          <Pressable accessibilityRole="button" onPress={onLogout} style={styles.link}>
-            <Text style={styles.label}>Çıkış yap</Text>
+          <Pressable accessibilityRole="button" onPress={() => setShowAccount(true)} style={styles.link}>
+            <Text style={styles.label}>Hesap</Text>
           </Pressable>
         </View>
         <View style={styles.row}>

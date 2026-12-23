@@ -13,6 +13,7 @@ React 19.3.0 ve TypeScript kullanır.
   [src/wardrobe/](frontend/src/wardrobe/) dolap listesini, fotoğraf seçimini, düzenleme formunu ve Supabase sorgularını,
   [src/outfits/](frontend/src/outfits/) aday üretimini, sıralama isteğini ve öneri ekranını,
   [src/favorites/](frontend/src/favorites/) favori işlemlerini, listeyi ve kombin ayrıntılarını,
+  [src/account/](frontend/src/account/) çıkış ve hesap silme onayını,
   `supabaseConfig.ts` bağlantı ayarlarını,
   `app.json` Android ve iOS ayarlarını tanımlar.
   `metro.config.js` ortak etiket tanımlarını `backend/supabase/functions/_shared/` dizininden yükler.
@@ -46,8 +47,9 @@ kodlarını [Mailpit](http://127.0.0.1:54324) üzerinden okuyup doğrular.
 Her iki iletide de bağlantı olmadan altı haneli kod görünmelidir.
 Storage testleri ayrıca geçici hesaplar ve örnek bir JPEG kullanır. Dosyanın
 sahibiyle indirilebildiğini, başka hesapla ve oturumsuz indirilemediğini sınar.
-Entegrasyon testleri [photo-intake](backend/supabase/functions/photo-intake/index.ts)
-ve `rank-outfits` işlevlerini çağırır. Önceden başlatılmış yerel ortamda işlev görünmüyorsa
+Entegrasyon testleri [photo-intake](backend/supabase/functions/photo-intake/index.ts),
+`rank-outfits` ve [delete-account](backend/supabase/functions/delete-account/index.ts)
+işlevlerini çağırır. Önceden başlatılmış yerel ortamda işlev görünmüyorsa
 `backend/` içinde ayrı bir terminalde `npx supabase functions serve` çalıştırın.
 
 ### Mobil bağlantı
@@ -76,7 +78,7 @@ dolabı açmaz. **Yeni kod iste** ile tekrar deneyin.
 Erişim belirtecinin süresi dolduğunda yeniden kod gerekir.
 
 Oturumu sınamak için girişten sonra uygulamayı tamamen kapatıp yeniden açın.
-Süre dolmadıysa **Dolabım** görünmelidir. **Çıkış yap** düğmesine dokunun.
+Süre dolmadıysa **Dolabım** görünmelidir. **Hesap** ekranında **Çıkış yap** düğmesine dokunun.
 Uygulamayı yeniden açtığınızda e-posta alanı boş olmalıdır.
 Çıkış cihazdaki oturumu ve bellekteki parça, fotoğraf, favori ve önerileri temizler.
 Hesaba bağlı verileri `Account.load` ile yükleyin. Kapanan oturumun geç gelen
@@ -84,6 +86,14 @@ yanıtları önbelleğe yazılmaz ve ekranın güncelleme işlevine iletilmez.
 Parça veya taslak fotoğrafını `account.loadPhoto(photoPath, show)` ile indirin.
 `photoPath` sunucudan gelen göreli yoldur. `show` JPEG baytlarını
 (`Uint8Array`) yalnızca oturum hâlâ açıksa alır.
+
+### Hesap silme
+
+**Hesap** ekranında **Hesabımı sil** seçeneğini açın. **Vazgeç** isteği iptal eder.
+**Silmeyi onayla** ile sunucu [silme isteğini](backend/README.md#hesap-silme-isteği)
+kaydettiğinde uygulama oturumu ve önbelleği temizler. Diğer cihazların sunucu
+erişimi hemen kapanır. Uygulama dolabı yeniden sorguladığında kapalı hesabın
+yerel oturumunu da temizler.
 
 ### Dolabı görüntüleme ve düzenleme
 

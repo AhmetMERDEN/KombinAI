@@ -57,6 +57,40 @@ const owner = { ...session, userId: ownerId };
 const wardrobe = { id: ownerId, version: '1', garments: [item] };
 const dress = { ...item, name: 'Elbise', category: 'one_piece', subtype: 'dress' };
 
+test('hesap silme onay ister, hata sonrası tekrar denenir ve kabul edilince oturumu temizler', async () => {
+  saved = JSON.stringify(owner);
+  request.mockResolvedValueOnce(response([wardrobe])).mockResolvedValueOnce(photo)
+    .mockResolvedValueOnce(response({}, 503)).mockResolvedValueOnce({ ok: true, status: 202 });
+  await render(<App />);
+  await press('Hesap');
+  await press('Hesabımı sil');
+  await press('Vazgeç');
+  expect(request).toHaveBeenCalledTimes(2);
+  await press('Hesabımı sil');
+  await press('Silmeyi onayla');
+  expect(screen.getByRole('alert')).toBeOnTheScreen();
+  expect(saved).not.toBeNull();
+  await press('Silmeyi onayla');
+  const [url, init] = request.mock.calls[3];
+  expect(url).toBe('https://example.com/functions/v1/delete-account');
+  expect(init.method).toBe('POST');
+  expect(init.headers.Authorization).toBe('Bearer test');
+  expect(init.body).toBeUndefined();
+  expect(saved).toBeNull();
+  expect(screen.getByText('Kod gönder')).toBeOnTheScreen();
+  expect(screen.queryByText('Gömlek')).toBeNull();
+});
+
+test('başka cihazda silinen hesap yenilemede kapanır', async () => {
+  saved = JSON.stringify(owner);
+  request.mockResolvedValueOnce(response([wardrobe])).mockResolvedValueOnce(photo)
+    .mockResolvedValueOnce(response([]));
+  await render(<App />);
+  await userEvent.setup().pullToRefresh(screen.getByTestId('wardrobe-list'));
+  expect(saved).toBeNull();
+  expect(screen.getByText('Kod gönder')).toBeOnTheScreen();
+});
+
 test('yenilemede bağlantı kesilirse son dolap sürümünü kullanır, çıkıştan sonra yeni hesaba taşımaz', async () => {
   saved = JSON.stringify(owner);
   request.mockResolvedValueOnce(response([{ ...wardrobe, garments: [dress] }])).mockResolvedValueOnce(photo)
@@ -69,6 +103,7 @@ test('yenilemede bağlantı kesilirse son dolap sürümünü kullanır, çıkı�
   expect(screen.getByText('Temel öneri')).toBeOnTheScreen();
   expect(screen.getByLabelText('Elbise fotoğrafı')).toHaveProp('source', { uri: 'data:image/jpeg;base64,/9j/2Q==' });
   await press('Dolaba dön');
+  await press('Hesap');
   await press('Çıkış yap');
   request.mockResolvedValueOnce(response())
     .mockResolvedValueOnce(response({ user: { id: item.id }, access_token: 'other', expires_in: 3600 }));
@@ -209,6 +244,7 @@ test('önceki oturumun geç yüklenen dolabını yeni hesapta göstermez', async
     .mockResolvedValueOnce(response({ user: { id: item.id }, access_token: 'other', expires_in: 3600 }))
     .mockResolvedValueOnce(response([{ id: item.id, version: '0', garments: [] }]));
   await render(<App />);
+  await press('Hesap');
   await press('Çıkış yap');
   await enter('E-posta adresi', email);
   await press('Kod gönder');
@@ -325,6 +361,7 @@ test('yeniden açılışta oturumu yükler, çıkıştan sonra giriş ekranında
   await screen.unmount();
   await render(<App />);
   expect(screen.getByText('Dolabım')).toBeOnTheScreen();
+  await press('Hesap');
   await press('Çıkış yap');
   expect(screen.getByLabelText('E-posta adresi')).toHaveDisplayValue('');
   expect(saved).toBeNull();
@@ -374,6 +411,7 @@ test('silme hatasında dolabı kapatır ve çıkışın tekrar denenmesini sağl
   saved = JSON.stringify(session);
   jest.mocked(storage.deleteItemAsync).mockRejectedValueOnce(new Error());
   await render(<App />);
+  await press('Hesap');
   await press('Çıkış yap');
   expect(screen.queryByText('Dolabım')).toBeNull();
   await press('Tekrar dene');

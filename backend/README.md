@@ -16,6 +16,19 @@
 Mobil uygulamanın Supabase istemcisi `frontend/` altında kalır.
 Sunucuya özel anahtarlar mobil uygulamaya eklenmez.
 
+## Hesap silme isteği
+
+`POST /functions/v1/delete-account` için yayımlanabilir anahtarı ve oturumun
+Bearer belirtecini gönderin. İstek gövdesi ve sorgu parametresi göndermeyin.
+İşlev hesabı Auth ile doğrular. Yalnızca sunucu `request_account_deletion`
+işlevini çağırabilir. İşlev hesap satırını kilitler ve aynı işlemde durumu
+`deleting` yapıp `account_cleanup_jobs` tablosuna tek kayıt yazar.
+Tekrarlar ilk istek zamanını korur. İstemci yanıt alamazsa isteği yineleyebilir.
+
+HTTP 202, erişimin kapandığını ve işin kaydedildiğini bildirir. Dosyaları
+ve ardından Auth hesabını kaldıracak işleyici #21 kapsamındadır. Hesap satırı
+silinince ilişkili iş de silinir.
+
 ## Dolap ve favorilerin sahipliği
 
 Migration mevcut Auth kullanıcılarına hesap açar. Yeni kullanıcılar için aynı işi
