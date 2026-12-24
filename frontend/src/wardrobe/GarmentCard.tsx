@@ -52,7 +52,7 @@ export function GarmentCard({ account, item, setSelected }: {
       <View style={setSelected ? styles.details : styles.summary}>
         <Text numberOfLines={1} style={setSelected ? styles.name : styles.outfitName}>{item.name}</Text>
         {setSelected && (
-          <Text numberOfLines={1} style={styles.caption}>{categoryNames[item.category]} · {colorNames[item.color]}</Text>
+          <Text numberOfLines={1} style={styles.caption}>{categoryNames[item.category]} · {colorNames[item.color] ?? item.color}</Text>
         )}
       </View>
     </>

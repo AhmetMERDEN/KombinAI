@@ -43,7 +43,7 @@ export function FavoritesScreen({ account, favorites, onClose }: {
               <View style={styles.piece}>
                 <GarmentCard item={piece} account={account} />
               </View>
-              <Text style={styles.caption}>{categoryNames[piece.category]} · {colorNames[piece.color]}</Text>
+              <Text style={styles.caption}>{categoryNames[piece.category]} · {colorNames[piece.color] ?? piece.color}</Text>
             </View>
           ))}
           <Pressable accessibilityRole="button" disabled={loading || saving} style={styles.button}

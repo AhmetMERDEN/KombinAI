@@ -5,13 +5,13 @@ import jpeg from 'jpeg-js';
 import { analyzePhoto } from '../supabase/functions/_shared/model.ts';
 
 const photos = [
-  ['IMG_20261223_134203_144.jpg', 'top', ['gray', 'beige']],
-  ['IMG_20261223_134244_027.jpg', 'top', ['white', 'gray']],
-  ['IMG_20261223_134303_507.jpg', 'bottom', ['black', 'gray']],
+  ['IMG_20261223_134203_144.jpg', 'top', /gri|bej|krem|antrasit|taş/i],
+  ['IMG_20261223_134244_027.jpg', 'top', /beyaz|gri|ekru|krem/i],
+  ['IMG_20261223_134303_507.jpg', 'bottom', /siyah|gri|antrasit|füme/i],
 ];
 
 for (const [file, category, colors] of photos) {
-  test(`Gemini fotoğrafı tanır: ${file}`, async () => {
+  test(`Gemini fotoğrafı tanır: ${file}`, async t => {
     const key = process.env.GEMINI_API_KEY?.trim();
     assert.ok(key, 'GEMINI_API_KEY eksik. Sunucunun .env.local dosyasını kontrol edin.');
     // Yalnızca pikselleri yeniden kodla. EXIF ve yorumları modele gönderme.
@@ -33,6 +33,8 @@ for (const [file, category, colors] of photos) {
     const detail = status ? `HTTP ${status}, ${finishReason ?? 'bitiş nedeni yok'}` : 'HTTP yanıtı yok';
     assert.equal(result.status, 'ready', `${detail}, ${elapsed} ms, sonuç ${result.status}`);
     assert.equal(result.labels.category, category);
-    assert.ok(colors.includes(result.labels.color), `Beklenmeyen renk: ${result.labels.color}`);
+    assert.match(result.labels.color.toLocaleLowerCase('tr'), colors);
+    assert.ok(result.labels.subtype);
+    t.diagnostic(`${result.labels.color} · ${result.labels.subtype}`);
   });
 }

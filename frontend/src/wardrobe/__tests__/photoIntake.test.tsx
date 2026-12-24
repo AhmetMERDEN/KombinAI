@@ -4,6 +4,7 @@ import * as picker from 'expo-image-picker';
 import * as storage from 'expo-secure-store';
 import { AppState, Platform } from 'react-native';
 
+import type { GarmentLabels } from '../../../../backend/supabase/functions/_shared/domain';
 import { Account } from '../../../session';
 import { sendDraft } from '../photoDraft';
 import { preparePhoto } from '../preparePhoto';
@@ -98,7 +99,7 @@ test.each([
 
 const sweater = { name: 'Kazak', category: 'top', color: 'unknown', subtype: null } as const;
 
-async function analyzeSweater(source = 'Galeriden seç') {
+async function analyzeSweater(source = 'Galeriden seç', labels: GarmentLabels = sweater) {
   const picker = source === 'Fotoğraf çek' ? camera : gallery;
   picker.mockResolvedValueOnce(photo(first));
   const account = await open();
@@ -106,7 +107,7 @@ async function analyzeSweater(source = 'Galeriden seç') {
   const send = jest.mocked(globalThis.fetch);
   send.mockImplementationOnce(async url => ({
     ok: true, json: async () => ({
-      draftId: String(url).split('draftId=')[1], status: 'ready', labels: sweater,
+      draftId: String(url).split('draftId=')[1], status: 'ready', labels,
     }),
   } as Response));
   await press('Analiz et');
@@ -134,6 +135,16 @@ test.each(['Galeriden seç', 'Fotoğraf çek'])('%s ile çift dokunuşta bir kez
   expect(screen.getByLabelText('Kazak fotoğrafı')).toHaveProp('source', { uri: firstPreview });
   expect(account.cache.wardrobe).toEqual({ version: '2', garments: [garment] });
   expect(send).toHaveBeenCalledTimes(2);
+});
+
+test('kameradan gelen özgün renk ve türü önizleme ve düzeltmede gösterir', async () => {
+  await analyzeSweater('Fotoğraf çek', {
+    name: 'Kum Beji Eşofman Altı', category: 'bottom', color: 'Kum Beji', subtype: 'Eşofman Altı',
+  });
+  expect(screen.getByText('Alt · Kum Beji · Eşofman Altı')).toBeTruthy();
+  await press('Düzelt');
+  expect(screen.getByLabelText('Renk, Kum Beji')).toBeTruthy();
+  expect(screen.getByLabelText('Tür, Eşofman Altı')).toBeTruthy();
 });
 
 test('süresi geçen taslak yerine yeni kimlikle yeniden analiz başlatır', async () => {

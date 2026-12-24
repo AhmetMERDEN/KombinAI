@@ -28,10 +28,19 @@ test('Gemini’ye yalnızca JPEG ve talimatları gönderir, doğrulanmış etike
   assert.equal(body.generationConfig.thinkingConfig.thinkingLevel, 'LOW');
   assert.equal(body.generationConfig.responseMimeType, 'application/json');
   assert.equal(body.generationConfig.responseJsonSchema.additionalProperties, false);
+  const { color, subtype } = body.generationConfig.responseJsonSchema.properties;
+  assert.equal(color.enum, undefined);
+  assert.equal(subtype.enum, undefined);
   assert.deepEqual(body.contents, [{ role: 'user', parts: [
     { inlineData: { mimeType: 'image/jpeg', data: '/9j/2Q==' } },
   ] }]);
   assert.doesNotMatch(request.body, /test-secret|draftId|account_id|photo_path/);
+});
+
+test('özgün renk ve türü korur', async () => {
+  const labels = { name: 'Kum Beji Eşofman Altı', category: 'bottom', color: 'Kum Beji', subtype: 'Eşofman Altı' };
+  const result = await analyzePhoto(photo, 'key', async () => response(labels));
+  assert.deepEqual(result, { status: 'ready', labels });
 });
 
 test('bilinmeyen renk ve tür kabul edilir, kategori zorunludur', async () => {
@@ -43,7 +52,8 @@ test('bilinmeyen renk ve tür kabul edilir, kategori zorunludur', async () => {
   assert.deepEqual(await analyze({ category: null, color: 'navy' }), { status: 'retryable' });
   assert.deepEqual(await analyze({ category: 'invalid' }), { status: 'invalid_category' });
   for (const changes of [{ name: '' }, { name: 'x'.repeat(61) }, { name: 'a\nb' }, { subtype: 'boots' },
-    { color: 'navy' }, { extra: true }, { subtype: undefined }, { category: undefined }]) {
+    { color: 'navy' }, { color: 'A'.repeat(61) }, { subtype: 'Alt\ngiyim' }, { color: 'Bej ' },
+    { extra: true }, { subtype: undefined }, { category: undefined }]) {
     assert.deepEqual(await analyze(changes), { status: 'retryable' });
   }
 });

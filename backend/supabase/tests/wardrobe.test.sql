@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(27);
+select plan(29);
 
 insert into auth.users (id) values ('00000000-0000-0000-0000-000000000001'), ('00000000-0000-0000-0000-000000000002');
 
@@ -62,6 +62,12 @@ select throws_ok($$update public.garments set color = 'other'$$,
                  '23514', null, 'Geçersiz renk reddedilir');
 select throws_ok($$update public.garments set subtype = 'shirt'$$,
                  '23514', null, 'Kategori dışındaki tür reddedilir');
+savepoint custom_labels;
+update public.garments set category = 'bottom', color = 'Kum Beji', subtype = 'Eşofman Altı';
+select is((select color || ' ' || subtype from public.garments), 'Kum Beji Eşofman Altı', 'Özgün etiketler saklanır');
+select throws_ok($$update public.garments set color = 'Bej ' $$,
+                 '23514', null, 'Bozuk renk etiketi reddedilir');
+rollback to custom_labels;
 select throws_ok($$update public.accounts set wardrobe_version = 0$$,
                  '42501', null, 'İstemci sayacı değiştiremez');
 select throws_ok($$update public.garments set photo_path = 'other.jpg'$$,

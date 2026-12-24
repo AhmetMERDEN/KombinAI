@@ -1,5 +1,5 @@
 import {
-  categories, colors, subtypes, type Garment, type GarmentLabels, type WardrobeSnapshot,
+  validAttributes, type Garment, type GarmentLabels, type WardrobeSnapshot,
 } from '../../../backend/supabase/functions/_shared/domain';
 import type { Session } from '../../auth';
 import { ownsPhoto } from '../../photos';
@@ -42,8 +42,7 @@ async function request(session: Session, query: string, method: 'GET' | 'PATCH' 
 
 function validLabels(labels: GarmentLabels) {
   return typeof labels.name === 'string' && !!labels.name.trim() &&
-    categories.includes(labels.category) && colors.includes(labels.color) &&
-    (labels.subtype === null || subtypes[labels.category].some(type => type === labels.subtype));
+    validAttributes(labels.category, labels.color, labels.subtype);
 }
 
 export function validGarment(session: Session, item: Garment) {

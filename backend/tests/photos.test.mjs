@@ -78,7 +78,7 @@ test('yalnızca hazır taslak onaylanır, eşzamanlı onay ve tekrar tek fotoğr
     method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' },
     body: labels && JSON.stringify(labels),
   });
-  const labels = { name: 'Kazak', category: 'top', color: 'unknown', subtype: null };
+  const labels = { name: 'Kum Beji Eşofman Altı', category: 'bottom', color: 'Kum Beji', subtype: 'Eşofman Altı' };
   const uploaded = await fetch(endpoint('analyze'), {
     method: 'POST', headers: { ...owner.headers, 'Content-Type': 'image/jpeg' }, body: jpeg,
   });

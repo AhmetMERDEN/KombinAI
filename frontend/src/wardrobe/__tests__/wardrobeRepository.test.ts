@@ -38,7 +38,6 @@ test('yalnız etiketleri yazar, bilinmeyen renk ve türe izin verir', async () =
 
 test('geçersiz ad, yanlış tür ve süresi dolmuş oturumla istek göndermez', async () => {
   await expect(updateGarment(session, item, { ...item, name: '   ' })).rejects.toThrow();
-  // @ts-expect-error Runtime guard for an incompatible category and subtype.
   await expect(updateGarment(session, item, { ...item, subtype: 'shirt' })).rejects.toThrow();
   await expect(getWardrobe({ ...session, expiresAt: 1 })).rejects.toThrow();
   expect(request).not.toHaveBeenCalled();

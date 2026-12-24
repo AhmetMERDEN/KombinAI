@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import {
-  categories, colors, subtypes, type Category, type Color, type Garment, type GarmentLabels,
+  categories, colorNames, colors, subtypes, type Category, type Color, type Garment, type GarmentLabels,
 } from '../../../backend/supabase/functions/_shared/domain';
 import type { Account } from '../../session';
 import { type Deletion, deleteGarment, updateGarment } from './wardrobeRepository';
@@ -12,11 +12,7 @@ export const categoryNames: Record<Category, string> = {
   footwear: 'Ayakkabı', accessory: 'Aksesuar',
 };
 
-export const colorNames: Record<Color, string> = {
-  black: 'Siyah', white: 'Beyaz', gray: 'Gri', beige: 'Bej', brown: 'Kahverengi', blue: 'Mavi',
-  green: 'Yeşil', red: 'Kırmızı', orange: 'Turuncu', yellow: 'Sarı', purple: 'Mor', pink: 'Pembe',
-  multicolor: 'Çok renkli', unknown: 'Bilinmiyor',
-};
+export { colorNames };
 
 type Subtype = NonNullable<GarmentLabels['subtype']>;
 export const subtypeNames: Record<Subtype, string> = {
@@ -32,22 +28,26 @@ function Choice<T extends string>({ label, value, options, names, onChange, disa
   onChange: (value: T) => void; disabled: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
+  const display = (option: T) => names[option] ?? option;
+  const choices = options.includes(value) ? options : [
+    value, ...options.filter(option => display(option).toLocaleLowerCase('tr') !== value.toLocaleLowerCase('tr')),
+  ];
   return (
     <View>
-      <Pressable accessibilityRole="button" accessibilityLabel={`${label}, ${names[value]}`}
+      <Pressable accessibilityRole="button" accessibilityLabel={`${label}, ${display(value)}`}
         accessibilityState={{ expanded }} style={styles.row} disabled={disabled}
         onPress={() => setExpanded(!expanded)}>
         <Text style={styles.label}>{label}</Text>
-        <Text style={styles.value}>{names[value]}</Text>
+        <Text style={styles.value}>{display(value)}</Text>
         <Text style={styles.label}>{expanded ? '−' : '+'}</Text>
       </Pressable>
       {expanded && (
         <View style={styles.options}>
-          {options.map(option => (
+          {choices.map(option => (
             <Pressable key={option} accessibilityRole="button" accessibilityState={{ selected: value === option }}
               disabled={disabled} style={[styles.option, option === value && styles.active]}
               onPress={() => { onChange(option); setExpanded(false); }}>
-              <Text style={[styles.label, value === option && styles.white]}>{names[option]}</Text>
+              <Text style={[styles.label, value === option && styles.white]}>{display(option)}</Text>
             </Pressable>
           ))}
         </View>
@@ -74,7 +74,7 @@ export function GarmentFields({ labels, onChange, disabled }: {
         disabled={disabled} onChange={value => onChange({ ...labels, color: value })} />
       <Choice<Subtype | 'unknown'> label="Tür" value={subtype ?? 'unknown'} options={[...subtypes[category], 'unknown']}
         names={{ ...subtypeNames, unknown: 'Bilinmiyor' }} disabled={disabled}
-        onChange={next => onChange({ ...labels, subtype: next === 'unknown' ? null : next } as GarmentLabels)} />
+        onChange={next => onChange({ ...labels, subtype: next === 'unknown' ? null : next })} />
     </View>
   );
 }
