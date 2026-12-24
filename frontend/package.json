@@ -5,6 +5,7 @@
   "main": "index.ts",
   "scripts": {
     "start": "expo start",
+    "start:wifi": "node scripts/start-wifi.cjs",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "jest --runInBand"
