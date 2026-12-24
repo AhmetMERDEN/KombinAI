@@ -20,7 +20,7 @@ const analysisErrors = {
 };
 
 function PhotoNotice({ userId }: { userId: string }) {
-  const key = `kombinai.photoNotice.v3.${userId}`;
+  const key = `kombinai.photoNotice.v4.${userId}`;
   const [visible, setVisible] = useState(true);
 
   useEffect(() => {
@@ -34,6 +34,8 @@ function PhotoNotice({ userId }: { userId: string }) {
         Analiz et seçeneğiyle fotoğrafın Google Gemini’ye gönderilir. Yapay zekâ kıyafetin adını, kategorisini, rengini ve türünü önerir.
         Yalnızca kıyafeti gösteren, yüz veya kişisel bilgi içermeyen bir fotoğraf seç.
         Kaydetmediğin fotoğraf KombinAI’da 24 saat taslak olarak saklanır. Kaydettiğin fotoğrafı yalnızca sen dolabında görebilirsin.
+        Google, kötüye kullanımı önlemek için fotoğrafı ve yanıtı daha uzun süre saklayabilir.
+        Hizmet koşullarına bağlı olarak Google bu verileri ürün geliştirmede kullanabilir. Yetkili çalışanlar da verileri inceleyebilir.
       </Text>
       <Pressable accessibilityRole="button" style={styles.link} onPress={() => {
         setVisible(false);
@@ -202,7 +204,7 @@ export function PhotoIntakeScreen({ account, initialUri, initialFailure, onCance
             </>
           )}
           <Text style={styles.caption}>{analysis ? 'Taslak ilk yüklemeden itibaren 24 saat geçerli.' :
-            'Analiz için gönderdiğin fotoğraf 24 saat boyunca özel taslak olarak saklanır.'}</Text>
+            'Analiz için gönderdiğin fotoğraf KombinAI’da 24 saat boyunca özel taslak olarak saklanır.'}</Text>
           {!labels && <PhotoNotice userId={account.session.userId} />}
           {!labels && error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
           {!error && !sending && analysis && analysis.status !== 'ready' && (

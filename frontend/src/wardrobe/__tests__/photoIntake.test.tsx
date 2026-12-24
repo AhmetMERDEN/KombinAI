@@ -205,11 +205,11 @@ async function open(userId = 'a') {
 }
 
 test('ilk kullanım açıklamasını yalnızca ilgili hesap kapatır', async () => {
-  await storage.setItemAsync('kombinai.photoNotice.v2.a', 'seen');
+  await storage.setItemAsync('kombinai.photoNotice.v3.a', 'seen');
   jest.mocked(getWardrobe).mockResolvedValue({ version: '0', garments: [] });
   await open();
   expect(screen.getByText(/Google Gemini/)).toBeOnTheScreen();
-  expect(screen.getByText(/yapay zekâ/i)).toHaveTextContent(/saklanır/);
+  expect(screen.getByText(/yapay zekâ/i)).toHaveTextContent(/KombinAI’da 24 saat.*Google.*saklayabilir/);
   await press('Anladım');
   await press('Vazgeç');
   await press('Parça ekle');

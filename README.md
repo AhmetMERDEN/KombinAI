@@ -6,6 +6,7 @@ React 19.3.0 ve TypeScript kullanır.
 İlk kurulumda sırasıyla [Supabase'i başlatın](#yerel-supabase-ve-mailpit),
 [mobil bağlantıyı ayarlayın](#mobil-bağlantı) ve [Expo'yu açın](#mobil-uygulamayı-çalıştırma).
 [Test komutları](#kontroller) ve [MVP doğrulama raporu](VERIFICATION.md) ayrı bölümlerdedir.
+[Android pilot kabul listesi](PILOT.md) emülatör sonuçlarını ve açık pilot kontrollerini içerir.
 
 ## Dizin haritası
 
