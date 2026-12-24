@@ -150,7 +150,7 @@ ve eşzamanlı kota denetimini gerçek modele istek göndermeden sınar.
 `node --test tests/model.test.mjs` örnek model yanıtlarıyla çevrimdışı çalışır.
 
 Sunucu JPEG piksellerini yeniden kodlar ve [generateContent](https://ai.google.dev/api/generate-content)
-üzerinden [Gemini 3.1 Flash-Lite](https://ai.google.dev/gemini-api/docs/models/gemini-3.1-flash-lite)
+üzerinden [Gemini 3.5 Flash-Lite](https://ai.google.dev/gemini-api/docs/models/gemini-3.5-flash-lite)
 modeline gönderir. Hesap ve taslak kimliği, dosya yolu ve EXIF bilgisi modele
 gitmez. İstek ve yanıt gövdeleri uygulama günlüklerine yazılmaz.
 
@@ -160,7 +160,9 @@ hizmetlerde içerik ürün geliştirmede kullanılabilir ve insanlar tarafından
 incelenebilir. Kişisel, hassas veya gizli bilgi içeren görseller kullanmayın.
 Pilot öncesinde projenin ödeme durumunu ve veri kullanım koşullarını doğrulayın.
 
-Model çağrısı 20 saniyede zaman aşımına uğrar. PostgreSQL her hesap için
+Fotoğraf analizi ve kombin sıralamasında model çağrısı en fazla 120 saniye sürer.
+Mobil uygulama yükleme ve sunucu işlemleri için 25 saniye daha bekler.
+PostgreSQL her hesap için
 son 60 dakikada en fazla 20 denemeye izin verir. Yeniden analizler ve başarısız
 denemeler de sayılır. Satır kilidi eşzamanlı isteklerin aynı hakkı kullanmasını önler.
 
@@ -211,7 +213,7 @@ doğrular. Bilinmeyen kodları, tekrarları ve hatalı satırları eler.
 | HTTP | Yanıt ve istemci davranışı |
 | --- | --- |
 | 200 | `{"status":"ready","results":[{"code":"C1","reason":"Tek parça günlük bir görünüm sunuyor."}]}` için ilk üç geçerli kodu yalnız aynı isteğin adaylarıyla eşleyin. |
-| 200 | `{"status":"fallback"}` anahtar yoksa, model 8 saniyede yanıt vermezse, hata verirse veya geçerli sonuç kalmazsa döner. Güncel adaylarla temel öneriye geçin. |
+| 200 | `{"status":"fallback"}` anahtar yoksa, model 120 saniyede yanıt vermezse, hata verirse veya geçerli sonuç kalmazsa döner. Güncel adaylarla temel öneriye geçin. |
 | 200 | `{"status":"rate_limited"}` hesabın son 60 dakikada 40 denemeyi kullandığını bildirir. Temel öneriye geçin. Başarısız model çağrıları sayılır. Fotoğraf kotası ayrıdır. |
 | 409 | Hesap etkin değil, sürüm değişti veya bir parça bu dolapta yok. Eski adayları bırakın ve dolabı yenileyin. Sunucu model çağrısından sonra da hesabı ve sürümü denetler. |
 | 400, 401, 405, 413, 415, 503 | Sırasıyla geçersiz istek, oturum, yöntem, gövde boyutu, içerik türü veya servis hatası. |

@@ -92,7 +92,7 @@ export async function rankOutfits(candidates: OutfitCandidate[], items: Item[], 
     },
   };
   const output = await generateJson({
-    instructions, schema, part: { text: JSON.stringify(payload) }, timeoutMs: 8000,
+    instructions, schema, part: { text: JSON.stringify(payload) },
   }, apiKey, fetcher);
 
   const results: RankedCandidate[] = [];

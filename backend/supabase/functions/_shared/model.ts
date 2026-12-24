@@ -1,5 +1,6 @@
 import { Buffer } from 'node:buffer';
 import { categories, colors, isAnalysisOutput, isCategory, subtypes, type PhotoAnalysis } from './domain.ts';
+import { modelTimeoutMs } from './modelTimeout.ts';
 
 const schema = {
   type: 'object',
@@ -33,26 +34,25 @@ type ModelRequest = {
   instructions: string;
   part: { text: string } | { inlineData: { mimeType: 'image/jpeg'; data: string } };
   schema: object;
-  timeoutMs: number;
 };
 
-export async function generateJson({ instructions, part, schema, timeoutMs }: ModelRequest,
+export async function generateJson({ instructions, part, schema }: ModelRequest,
   apiKey: string | undefined, fetcher = fetch): Promise<unknown> {
   if (!apiKey?.trim()) return null;
   try {
     // https://ai.google.dev/api/generate-content
-    const url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent';
+    const url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent';
     const response = await fetcher(url, {
       method: 'POST',
       headers: { 'x-goog-api-key': apiKey.trim(), 'Content-Type': 'application/json' },
       redirect: 'error',
-      signal: AbortSignal.timeout(timeoutMs),
+      signal: AbortSignal.timeout(modelTimeoutMs),
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: instructions }] },
         contents: [{ role: 'user', parts: [part] }],
         generationConfig: {
           responseMimeType: 'application/json', responseJsonSchema: schema,
-          maxOutputTokens: 512, thinkingConfig: { thinkingLevel: 'MINIMAL' },
+          maxOutputTokens: 512, thinkingConfig: { thinkingLevel: 'LOW' },
         },
       }),
     });
@@ -68,7 +68,7 @@ export async function analyzePhoto(jpeg: Uint8Array, apiKey: string | undefined,
   fetcher = fetch): Promise<PhotoAnalysis> {
   if (!apiKey?.trim()) return { status: 'retryable' };
   const labels = await generateJson({
-    instructions, schema, timeoutMs: 20000,
+    instructions, schema,
     part: { inlineData: { mimeType: 'image/jpeg', data: Buffer.from(jpeg).toString('base64') } },
   }, apiKey, fetcher);
   if (labels && typeof labels === 'object' && 'category' in labels &&
