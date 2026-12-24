@@ -233,6 +233,9 @@ ilk hazır kartı döndürür. Yalnızca sunucu analiz sonucu yazabilir.
 kullanır. Gövdesiz istek taslağın etiketlerini onaylar. Düzeltme için
 `application/json` gövdesinde `name`, `category`, `color`, `subtype` gönderin.
 Ad ve kategori zorunludur. Bilinmeyen renk `unknown`, tür `null` olabilir.
+Renk ve tür eski kodları veya büyük harfle başlayan Türkçe etiketleri kabul eder.
+Etiketler en fazla 60 karakterdir. Harf ve rakam grupları tek boşluk veya
+kısa çizgiyle ayrılabilir. Örneğin `Kum Beji` ve `Eşofman Altı` saklanabilir.
 Geçersiz etiketler 400, erişilemeyen veya hazır olmayan taslak 404 döndürür.
 
 İlk onay etkin hesabı ve taslağı kilitler. Süresi dolmamış, yüklenmiş ve

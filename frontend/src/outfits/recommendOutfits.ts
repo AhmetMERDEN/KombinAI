@@ -1,3 +1,4 @@
+import { colorNames } from '../../../backend/supabase/functions/_shared/domain';
 import type {
   Category, Color, Garment, RankingRequest, WardrobeSnapshot,
 } from '../../../backend/supabase/functions/_shared/domain';
@@ -11,10 +12,11 @@ export type Recommendation =
   | { status: 'missing'; missing: Category[] }
   | { status: 'stale' | 'failed' };
 
-const neutrals = new Set<Color>(['black', 'white', 'gray', 'beige', 'brown']);
+const neutrals = new Set<Color>(['siyah', 'beyaz', 'gri', 'bej', 'kahverengi']);
 
 function colorMatch(garments: Garment[]) {
-  const known = garments.map(item => item.color).filter(color => color !== 'unknown' && color !== 'multicolor');
+  const known = garments.map(({ color }) => (colorNames[color] ?? color).toLocaleLowerCase('tr'))
+    .filter(color => color !== 'bilinmiyor' && color !== 'çok renkli');
   if (known.length < 2) {
     const reason = garments.some(item => item.category === 'one_piece')
       ? 'Tek parça, kombinin temelini oluşturuyor.' : 'Üst ve alt parçayı birlikte giyebilirsin.';

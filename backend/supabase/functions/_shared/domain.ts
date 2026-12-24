@@ -8,7 +8,13 @@ export const colors = [
 ] as const;
 
 export type Category = typeof categories[number];
-export type Color = typeof colors[number];
+export type Color = string;
+
+export const colorNames: Record<Color, string> = {
+  black: 'Siyah', white: 'Beyaz', gray: 'Gri', beige: 'Bej', brown: 'Kahverengi', blue: 'Mavi',
+  green: 'Yeşil', red: 'Kırmızı', orange: 'Turuncu', yellow: 'Sarı', purple: 'Mor', pink: 'Pembe',
+  multicolor: 'Çok renkli', unknown: 'Bilinmiyor',
+};
 
 export const subtypes = {
   top: ['tshirt', 'shirt', 'blouse', 'sweater', 'hoodie'],
@@ -20,13 +26,22 @@ export const subtypes = {
 } as const satisfies Record<Category, readonly string[]>;
 
 export type GarmentLabels = {
-  [C in Category]: {
-    category: C;
-    color: Color;
-    subtype: typeof subtypes[C][number] | null;
-    name: string;
-  };
-}[Category];
+  category: Category;
+  color: Color;
+  subtype: string | null;
+  name: string;
+};
+
+// Capitalized display labels coexist with legacy lowercase codes.
+function isDisplayLabel(value: unknown): value is string {
+  return typeof value === 'string' && value.length <= 60 &&
+    /^[A-ZÇĞİÖŞÜÂÎÛ][a-zA-ZçğıöşüâîûÇĞİÖŞÜÂÎÛ0-9]*(?:[ -][a-zA-ZçğıöşüâîûÇĞİÖŞÜÂÎÛ0-9]+)*$/u.test(value);
+}
+
+export function validAttributes(category: unknown, color: unknown, subtype: unknown) {
+  return isCategory(category) && (colors.some(c => c === color) || isDisplayLabel(color)) &&
+    (subtype === null || subtypes[category].some(t => t === subtype) || isDisplayLabel(subtype));
+}
 
 export type PhotoAnalysis =
   | { status: 'ready'; labels: GarmentLabels }
@@ -44,8 +59,7 @@ export function isAnalysisOutput(value: unknown): value is GarmentLabels | Uncle
   if (typeof name !== 'string' || name.length > 60 || name !== name.trim() ||
       !/^[\p{L}][\p{L}\p{M}0-9 '’-]*$/u.test(name)) return false;
   if (category === null) return color === 'unknown' && subtype === null;
-  return isCategory(category) && colors.some(item => item === color) &&
-    (subtype === null || subtypes[category].some(item => item === subtype));
+  return validAttributes(category, color, subtype);
 }
 
 export type Garment = GarmentLabels & {

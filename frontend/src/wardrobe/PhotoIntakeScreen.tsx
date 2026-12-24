@@ -185,7 +185,7 @@ export function PhotoIntakeScreen({ account, initialUri, initialFailure, onCance
                   <View style={styles.summary}>
                     <Text accessibilityRole="header" style={styles.label}>{labels.name}</Text>
                     <Text style={styles.body}>
-                      {categoryNames[labels.category]} · {colorNames[labels.color]} · {labels.subtype ? subtypeNames[labels.subtype] : 'Bilinmiyor'}
+                      {categoryNames[labels.category]} · {colorNames[labels.color] ?? labels.color} · {labels.subtype ? subtypeNames[labels.subtype] ?? labels.subtype : 'Bilinmiyor'}
                     </Text>
                   </View>
                   <Pressable accessibilityRole="button" style={styles.link} disabled={sending || busy} onPress={() => setEdits(labels)}>
