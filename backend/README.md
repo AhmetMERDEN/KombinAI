@@ -150,7 +150,7 @@ ve eşzamanlı kota denetimini gerçek modele istek göndermeden sınar.
 `node --test tests/model.test.mjs` örnek model yanıtlarıyla çevrimdışı çalışır.
 
 Sunucu JPEG piksellerini yeniden kodlar ve [generateContent](https://ai.google.dev/api/generate-content)
-üzerinden [Gemini 4 Hydrogen](https://ai.google.dev/gemini-api/docs/models/gemini-4-hydrogen)
+üzerinden [Gemini 3.5 Flash-Lite](https://ai.google.dev/gemini-api/docs/models/gemini-3.5-flash-lite)
 modeline gönderir. Hesap ve taslak kimliği, dosya yolu ve EXIF bilgisi modele
 gitmez. İstek ve yanıt gövdeleri uygulama günlüklerine yazılmaz.
 

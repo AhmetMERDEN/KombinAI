@@ -41,7 +41,7 @@ export async function generateJson({ instructions, part, schema }: ModelRequest,
   if (!apiKey?.trim()) return null;
   try {
     // https://ai.google.dev/api/generate-content
-    const url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-4-hydrogen:generateContent';
+    const url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent';
     const response = await fetcher(url, {
       method: 'POST',
       headers: { 'x-goog-api-key': apiKey.trim(), 'Content-Type': 'application/json' },

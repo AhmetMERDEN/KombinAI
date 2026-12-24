@@ -40,7 +40,7 @@ test('Gemini yalnızca geçici kod ve izinli etiketleri alır', async t => {
   assert.deepEqual(result, { status: 'ready', results: [second, first] });
   assert.equal(timeout.mock.calls[0].arguments[0], 120_000);
   assert.equal(request.signal, timeout.mock.calls[0].result);
-  assert.equal(request.url, 'https://generativelanguage.googleapis.com/v1beta/models/gemini-4-hydrogen:generateContent');
+  assert.equal(request.url, 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent');
   assert.equal(request.redirect, 'error');
   const body = JSON.parse(request.body);
   assert.equal(body.generationConfig.thinkingConfig.thinkingLevel, 'LOW');
