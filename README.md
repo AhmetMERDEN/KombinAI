@@ -102,7 +102,8 @@ yerel oturumunu da temizler. [Zamanlanmış temizlik](backend/README.md#zamanlan
 
 ### Dolabı görüntüleme ve düzenleme
 
-**Dolabım** yalnızca aktif hesabın kayıtlı parçalarını gösterir.
+**Dolabım** ekranındaki **Parçalar** sekmesi yalnızca aktif hesabın kayıtlı parçalarını gösterir.
+Sağ üstteki simgeyle ızgara ve liste görünümü arasında geçiş yapabilirsiniz.
 Mevcut parçaları kategoriye göre filtreleyin veya listeyi
 aşağı çekerek yenileyin. Bir karta dokunup adı, kategoriyi, rengi veya türü
 düzenleyin. Kategoriyi değiştirdiğinizde tür **Bilinmiyor** olur.
@@ -163,8 +164,9 @@ Dolap henüz yüklenmediyse bağlantıyı açıp **Tekrar dene** seçeneğine do
 ### Favoriler ve ikinci cihaz
 
 Önerinin altındaki **Favoriye ekle** düğmesi kombini hesabınıza kaydeder.
-**Dolabım** ekranında **Favoriler** seçeneğine, ardından **Kombini aç**
-düğmesine dokunun. Ayrıntıda parçaların güncel fotoğrafları, adları, kategorileri
+**Kombinler** sekmesini veya alt menüdeki **Favoriler** seçeneğini açın.
+Farklı sayıda parça içeren kombinleri parça sayısına göre filtreleyebilirsiniz.
+Ayrıntıları görmek için kombin kartına dokunun. Ayrıntıda parçaların güncel fotoğrafları, adları, kategorileri
 ve renkleri görünür. Öneriden veya ayrıntıdan **Favoriden çıkar** seçeneğini
 kullandığınızda parçalar dolapta kalır. Favori işlemleri bağlantı gerektirir.
 
@@ -190,7 +192,7 @@ dolapta kalmalıdır. Yeni listeyi onaylayabilir veya **Vazgeç** ile dönebilir
 
 ### Fotoğraf çekme ve seçme
 
-**Dolabım** ekranında **Parça ekle** ile [fotoğraf ekranını](frontend/src/wardrobe/PhotoIntakeScreen.tsx)
+**Dolabım** ekranında alt menünün ortasındaki **+** (Parça ekle) ile [fotoğraf ekranını](frontend/src/wardrobe/PhotoIntakeScreen.tsx)
 açın. İlk kullanımda analiz ve saklama açıklaması görünür. **Anladım** seçimi
 cihazda hesap başına tutulur. Önizleme cihazda kalır. **Analiz et** fotoğrafı
 özel alana yükler ve sunucuda [Google Gemini analizini](backend/README.md#fotoğraf-analizi)

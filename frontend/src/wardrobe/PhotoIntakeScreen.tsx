@@ -1,3 +1,4 @@
+import { font, palette } from '../theme';
 import { uuid } from 'expo';
 import * as picker from 'expo-image-picker';
 import * as storage from 'expo-secure-store';
@@ -231,22 +232,22 @@ export function PhotoIntakeScreen({ account, initialUri, initialFailure, onCance
 }
 
 const styles = StyleSheet.create({
-  page: { flexGrow: 1, alignItems: 'center', paddingVertical: 52, paddingHorizontal: 16, backgroundColor: '#F7F5EF' },
+  page: { flexGrow: 1, alignItems: 'center', paddingVertical: 52, paddingHorizontal: 16, backgroundColor: palette.surface },
   content: { width: '100%', maxWidth: 480, gap: 16 },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  title: { fontSize: 32, fontFamily: 'serif', color: '#20241F' },
-  body: { fontSize: 16, lineHeight: 24, color: '#20241F' },
-  caption: { fontSize: 15, lineHeight: 21, color: '#58665C' },
-  notice: { backgroundColor: '#FFFFFF', borderColor: '#DEDFD7', borderWidth: 1, borderRadius: 16, padding: 16, paddingBottom: 4 },
-  image: { width: '100%', aspectRatio: 1, backgroundColor: '#EFEFE9', borderRadius: 16 },
+  title: { fontSize: 32, fontFamily: font.display, color: palette.ink },
+  body: { fontFamily: font.body, fontSize: 16, lineHeight: 24, color: palette.ink },
+  caption: { fontFamily: font.body, fontSize: 15, lineHeight: 21, color: palette.muted },
+  notice: { backgroundColor: palette.white, borderColor: palette.container, borderWidth: 1, borderRadius: 16, padding: 16, paddingBottom: 4 },
+  image: { width: '100%', aspectRatio: 1, backgroundColor: palette.low, borderRadius: 16 },
   preview: { aspectRatio: 1.35 },
   summary: { flex: 1, gap: 6, paddingBottom: 12 },
   link: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-end' },
   button: { minHeight: 52, alignItems: 'center', justifyContent: 'center', borderRadius: 12,
-    borderWidth: 1, borderColor: '#344E41', backgroundColor: '#FFFFFF' },
-  label: { fontSize: 16, fontWeight: '600', color: '#344E41' },
-  primary: { backgroundColor: '#344E41' },
-  white: { color: '#FFFFFF' },
+    borderWidth: 1, borderColor: palette.primary, backgroundColor: palette.white },
+  label: { fontSize: 16, fontFamily: font.label, color: palette.primary },
+  primary: { backgroundColor: palette.primary },
+  white: { color: palette.white },
   disabled: { opacity: 0.55 },
-  error: { fontSize: 15, color: '#9F3023' },
+  error: { fontSize: 15, color: palette.error },
 });

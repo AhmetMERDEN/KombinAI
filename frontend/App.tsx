@@ -1,3 +1,8 @@
+import { font, palette } from './src/theme';
+import { PlayfairDisplay_600SemiBold } from '@expo-google-fonts/playfair-display/600SemiBold';
+import { Raleway_400Regular } from '@expo-google-fonts/raleway/400Regular';
+import { Raleway_600SemiBold } from '@expo-google-fonts/raleway/600SemiBold';
+import { useFonts } from 'expo-font';
 import { useEffect, useRef, useState } from 'react';
 import { AppState, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
@@ -6,6 +11,7 @@ import { Account, clearSession, restoreSession, saveSession } from './session';
 import { WardrobeScreen } from './src/wardrobe/WardrobeScreen';
 
 export default function App() {
+  const [loaded, fontError] = useFonts({ PlayfairDisplay_600SemiBold, Raleway_400Regular, Raleway_600SemiBold });
   const [account, setAccount] = useState<Account | null>(null);
   const [status, setStatus] = useState<'loading' | 'ready' | 'clearing' | 'error'>('loading');
   const current = useRef<Account | null>(null);
@@ -67,6 +73,7 @@ export default function App() {
     };
   }, [account]);
 
+  if (!loaded && !fontError) return null;
   if (status === 'ready' && account) {
     return <WardrobeScreen key={account.session.userId} account={account} onLogout={() => void logout(account)} />;
   }
@@ -150,7 +157,7 @@ function Login({ onLogin }: { onLogin: (session: Session) => Promise<void> }) {
           accessibilityLabel={label}
           style={[styles.input, sent && styles.code]}
           placeholder={sent ? '000000' : 'adın@ornek.com'}
-          placeholderTextColor="#747971"
+          placeholderTextColor={palette.outline}
           value={sent ? code : email}
           editable={!busy}
           autoCapitalize="none"
@@ -196,26 +203,26 @@ function Login({ onLogin }: { onLogin: (session: Session) => Promise<void> }) {
 const styles = StyleSheet.create({
   page: {
     flexGrow: 1, justifyContent: 'center', alignItems: 'center',
-    backgroundColor: '#F7F5EF', paddingVertical: 64, paddingHorizontal: 16,
+    backgroundColor: palette.surface, paddingVertical: 64, paddingHorizontal: 16,
   },
   content: { width: '100%', maxWidth: 440, alignItems: 'center', gap: 16 },
-  brand: { color: '#344E41', fontSize: 18, fontWeight: '700', letterSpacing: 1 },
-  title: { color: '#20241F', fontSize: 38, fontFamily: 'serif', textAlign: 'center' },
-  description: { color: '#344E41', fontSize: 17, lineHeight: 25, textAlign: 'center' },
+  brand: { color: palette.primary, fontSize: 22, fontFamily: font.display },
+  title: { color: palette.ink, fontSize: 38, fontFamily: font.display, textAlign: 'center' },
+  description: { fontFamily: font.body, color: palette.primary, fontSize: 17, lineHeight: 25, textAlign: 'center' },
   card: {
-    width: '100%', backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#DEDFD7',
+    width: '100%', backgroundColor: palette.white, borderWidth: 1, borderColor: palette.container,
     padding: 20, borderRadius: 16, gap: 12, marginTop: 8,
   },
-  label: { fontSize: 16, fontWeight: '600', color: '#344E41' },
+  label: { fontSize: 16, fontFamily: font.label, color: palette.primary },
   input: {
-    borderWidth: 1, borderColor: '#949E94', borderRadius: 10,
-    padding: 14, minHeight: 52, fontSize: 17, color: '#20241F',
+    borderWidth: 1, borderColor: palette.outline, borderRadius: 10,
+    padding: 14, minHeight: 52, fontSize: 17, color: palette.ink,
   },
   code: { textAlign: 'center', letterSpacing: 6, fontSize: 23 },
-  error: { color: '#9F3023', fontSize: 15 },
-  button: { backgroundColor: '#344E41', padding: 16, borderRadius: 10, alignItems: 'center' },
-  action: { color: '#FFFFFF', fontWeight: '700', fontSize: 17 },
+  error: { color: palette.error, fontSize: 15 },
+  button: { backgroundColor: palette.primary, padding: 16, borderRadius: 10, alignItems: 'center' },
+  action: { color: palette.white, fontFamily: font.label, fontSize: 17 },
   disabled: { opacity: 0.65 },
-  secondary: { borderWidth: 1, borderColor: '#344E41', borderRadius: 10, padding: 14, alignItems: 'center' },
+  secondary: { borderWidth: 1, borderColor: palette.primary, borderRadius: 10, padding: 14, alignItems: 'center' },
   link: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
 });

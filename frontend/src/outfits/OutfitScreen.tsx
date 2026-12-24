@@ -1,3 +1,4 @@
+import { font, palette } from '../theme';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, BackHandler, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
@@ -68,7 +69,7 @@ export function OutfitScreen({ account, snapshot, anchorId, onClose, onAdd, onSt
           </View>
           {!result && (
             <View style={styles.card}>
-              <ActivityIndicator color="#344E41" />
+              <ActivityIndicator color={palette.primary} />
               <Text accessibilityLiveRegion="polite" style={styles.body}>Kombinlerin hazırlanıyor…</Text>
             </View>
           )}
@@ -136,15 +137,15 @@ const styles = StyleSheet.create({
   page: { flex: 1, width: '100%', alignItems: 'center', paddingTop: 48 },
   content: { flex: 1, width: '100%', maxWidth: 600, paddingHorizontal: 16 },
   back: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
-  link: { fontSize: 16, fontWeight: '600', color: '#344E41' },
+  link: { fontSize: 16, fontFamily: font.label, color: palette.primary },
   list: { gap: 18, paddingBottom: 48 },
-  title: { fontFamily: 'serif', fontSize: 34, color: '#20241F' },
-  caption: { color: '#58665C', fontSize: 16, marginTop: 6 },
-  card: { backgroundColor: '#FFFFFF', borderRadius: 16, padding: 16, borderColor: '#DEDFD7', borderWidth: 1, gap: 16 },
-  heading: { color: '#344E41', fontSize: 18, fontWeight: '600' },
-  notice: { backgroundColor: '#E6EDE3', borderRadius: 16, padding: 16, paddingBottom: 4, gap: 6 },
+  title: { fontFamily: font.display, fontSize: 34, color: palette.ink },
+  caption: { fontFamily: font.body, color: palette.muted, fontSize: 16, marginTop: 6 },
+  card: { backgroundColor: palette.white, borderRadius: 16, padding: 16, borderColor: palette.container, borderWidth: 1, gap: 16 },
+  heading: { color: palette.primary, fontSize: 18, fontFamily: font.label },
+  notice: { backgroundColor: palette.container, borderRadius: 16, padding: 16, paddingBottom: 4, gap: 6 },
   retry: { minHeight: 44, alignSelf: 'flex-start', justifyContent: 'center' },
-  body: { color: '#20241F', fontSize: 17, lineHeight: 24 },
-  button: { minHeight: 52, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: '#344E41' },
-  label: { color: '#FFFFFF', fontSize: 16, fontWeight: '600' },
+  body: { fontFamily: font.body, color: palette.ink, fontSize: 17, lineHeight: 24 },
+  button: { minHeight: 52, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: palette.primary },
+  label: { color: palette.white, fontSize: 16, fontFamily: font.label },
 });

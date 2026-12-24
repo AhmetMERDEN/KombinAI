@@ -1,3 +1,4 @@
+import { font, palette } from '../theme';
 import { useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text } from 'react-native';
 
@@ -62,13 +63,13 @@ export function AccountScreen({ account, onClose, onLogout }: Props) {
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: '#F7F5EF' },
+  page: { flex: 1, backgroundColor: palette.surface },
   content: { width: '100%', maxWidth: 440, alignSelf: 'center', paddingHorizontal: 20, paddingVertical: 64, gap: 16 },
-  title: { color: '#20241F', fontSize: 34, fontFamily: 'serif' },
-  body: { color: '#344E41', fontSize: 17, lineHeight: 25 },
-  button: { minHeight: 52, borderRadius: 12, justifyContent: 'center', alignItems: 'center', backgroundColor: '#FFFFFF' },
-  label: { color: '#344E41', fontSize: 16, fontWeight: '600' },
-  danger: { color: '#9F3023', fontSize: 16, fontWeight: '600' },
-  submit: { backgroundColor: '#9F3023' },
-  white: { color: '#FFFFFF', fontSize: 16, fontWeight: '700' },
+  title: { color: palette.ink, fontSize: 34, fontFamily: font.display },
+  body: { fontFamily: font.body, color: palette.primary, fontSize: 17, lineHeight: 25 },
+  button: { minHeight: 52, borderRadius: 12, justifyContent: 'center', alignItems: 'center', backgroundColor: palette.white },
+  label: { color: palette.primary, fontSize: 16, fontFamily: font.label },
+  danger: { color: palette.error, fontSize: 16, fontFamily: font.label },
+  submit: { backgroundColor: palette.error },
+  white: { color: palette.white, fontSize: 16, fontFamily: font.label },
 });

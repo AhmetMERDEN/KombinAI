@@ -8,7 +8,7 @@
       "ios"
     ],
     "userInterfaceStyle": "light",
-    "backgroundColor": "#F7F5EF",
+    "backgroundColor": "#FDF8F7",
     "plugins": [
       [
         "expo-image-picker",

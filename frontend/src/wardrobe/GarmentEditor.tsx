@@ -1,3 +1,4 @@
+import { font, palette } from '../theme';
 import { useState } from 'react';
 import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
@@ -211,25 +212,25 @@ export function GarmentEditor({ account, item, uri, onCancel, onSaved, onRefresh
 }
 
 const styles = StyleSheet.create({
-  page: { flexGrow: 1, alignItems: 'center', backgroundColor: '#F7F5EF', paddingHorizontal: 16, paddingVertical: 52 },
+  page: { flexGrow: 1, alignItems: 'center', backgroundColor: palette.surface, paddingHorizontal: 16, paddingVertical: 52 },
   content: { width: '100%', maxWidth: 480, gap: 16 },
-  title: { color: '#20241F', fontSize: 32, fontFamily: 'serif' },
-  image: { width: '100%', height: 210, backgroundColor: '#EFEFE9', borderRadius: 16 },
-  form: { padding: 16, gap: 8, borderRadius: 16, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#DEDFD7' },
-  label: { fontSize: 16, color: '#344E41', fontWeight: '600' },
-  input: { fontSize: 17, color: '#20241F', minHeight: 50, borderRadius: 10, borderWidth: 1, borderColor: '#949E94', padding: 12 },
-  row: { flexDirection: 'row', gap: 10, alignItems: 'center', minHeight: 48, borderBottomWidth: 1, borderColor: '#E2E5DE' },
-  value: { flex: 1, textAlign: 'right', fontSize: 16, color: '#20241F' },
+  title: { color: palette.ink, fontSize: 32, fontFamily: font.display },
+  image: { width: '100%', height: 210, backgroundColor: palette.low, borderRadius: 16 },
+  form: { padding: 16, gap: 8, borderRadius: 16, backgroundColor: palette.white, borderWidth: 1, borderColor: palette.container },
+  label: { fontSize: 16, color: palette.primary, fontFamily: font.label },
+  input: { fontSize: 17, color: palette.ink, minHeight: 50, borderRadius: 10, borderWidth: 1, borderColor: palette.outline, padding: 12 },
+  row: { flexDirection: 'row', gap: 10, alignItems: 'center', minHeight: 48, borderBottomWidth: 1, borderColor: palette.container },
+  value: { flex: 1, textAlign: 'right', fontSize: 16, color: palette.ink },
   options: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingVertical: 8 },
-  option: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 12, borderRadius: 12, backgroundColor: '#EFF2EC' },
+  option: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 12, borderRadius: 12, backgroundColor: palette.container },
   actions: { flexDirection: 'row', gap: 12 },
   suggest: { minHeight: 52, alignItems: 'center', justifyContent: 'center', borderRadius: 12 },
   button: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 52, borderRadius: 12,
-    borderColor: '#344E41', borderWidth: 1, backgroundColor: '#FFFFFF' },
-  active: { backgroundColor: '#344E41' },
+    borderColor: palette.primary, borderWidth: 1, backgroundColor: palette.white },
+  active: { backgroundColor: palette.primary },
   disabled: { opacity: 0.55 },
-  white: { color: '#FFFFFF' },
-  error: { color: '#9F3023', fontSize: 15 },
-  danger: { backgroundColor: '#9F3023' },
-  description: { color: '#20241F', fontSize: 17, lineHeight: 24 },
+  white: { color: palette.white },
+  error: { color: palette.error, fontSize: 15 },
+  danger: { backgroundColor: palette.error },
+  description: { fontFamily: font.body, color: palette.ink, fontSize: 17, lineHeight: 24 },
 });

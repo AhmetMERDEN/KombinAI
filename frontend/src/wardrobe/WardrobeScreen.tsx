@@ -1,3 +1,5 @@
+import Icon from '@expo/vector-icons/MaterialIcons';
+import { font, palette } from '../theme';
 import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator, AppState, FlatList, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View,
@@ -24,12 +26,13 @@ export function WardrobeScreen({ account, onLogout }: { account: Account; onLogo
   const [intake, setIntake] = useState<{ uri?: string; failed?: boolean }>();
   const [outfit, setOutfit] = useState<{ anchorId?: string }>();
   const [showFavorites, setShowFavorites] = useState(false);
+  const [single, setSingle] = useState(false);
   const [showAccount, setShowAccount] = useState(false);
   const screen = showFavorites ? 'favorites' : outfit ? 'outfits' : 'wardrobe';
   const favorites = useFavorites(account, screen);
   const modalOpen = !!intake || !!selected || screen !== 'wardrobe';
   const { width } = useWindowDimensions();
-  const columns = width >= 768 ? 4 : 2;
+  const columns = single ? 1 : width >= 768 ? 4 : 2;
   const contentWidth = Math.min(width, 1000) - 32;
   const cardWidth = (contentWidth - (columns - 1) * 12) / columns;
 
@@ -100,28 +103,39 @@ export function WardrobeScreen({ account, onLogout }: { account: Account; onLogo
 
   return (
     <View style={styles.page}>
+      {!outfit && (
+        <View style={styles.header}>
+          <View style={styles.row}>
+            <View style={styles.logo}>
+              <Icon name="checkroom" size={26} color={palette.ink} />
+              <Text style={styles.brand}>KombinAI</Text>
+            </View>
+            <Pressable accessibilityRole="button" accessibilityLabel={single ? 'Izgara görünümü' : 'Liste görünümü'}
+              style={styles.control} onPress={() => setSingle(value => !value)}>
+              <Icon name={single ? 'grid-view' : 'view-list'} size={24} color={palette.ink} />
+            </Pressable>
+          </View>
+          <View style={styles.tabs}>
+            {['Parçalar', 'Kombinler'].map((name, index) => {
+              const active = showFavorites === (index === 1);
+              return (
+                <Pressable key={name} accessibilityRole="tab" accessibilityState={{ selected: active }}
+                  onPress={() => setShowFavorites(index === 1)} style={[styles.tab, active && styles.underline]}>
+                  <Text style={[styles.label, !active && styles.muted]}>{name}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
+      )}
       <View style={[styles.content, screen !== 'wardrobe' && styles.hidden]} accessibilityElementsHidden={modalOpen}
         importantForAccessibility={modalOpen ? 'no-hide-descendants' : 'auto'}>
-        <View style={styles.row}>
-          <Text style={styles.brand}>KombinAI</Text>
-          <Pressable accessibilityRole="button" onPress={() => setShowFavorites(true)} style={styles.link}>
-            <Text style={styles.label}>Favoriler</Text>
-          </Pressable>
-          <Pressable accessibilityRole="button" onPress={() => setShowAccount(true)} style={styles.link}>
-            <Text style={styles.label}>Hesap</Text>
-          </Pressable>
-        </View>
-        <View style={styles.row}>
-          <View>
-            <Text accessibilityRole="header" style={styles.title}>Dolabım</Text>
-            {snapshot && <Text style={styles.caption}>{items.length} parça</Text>}
+        {snapshot && (
+          <View style={styles.summary}>
+            <Text accessibilityRole="header" style={styles.label}>Gardırobunda <Text>{items.length} parça</Text> var</Text>
+            <Text style={styles.count}>{filters.length - 1} kategori</Text>
           </View>
-          {snapshot && (
-            <Pressable accessibilityRole="button" style={[styles.chip, styles.active]} onPress={() => setIntake({})}>
-              <Text style={[styles.label, styles.white]}>Parça ekle</Text>
-            </Pressable>
-          )}
-        </View>
+        )}
         {favorites.items && !!favorites.error && (
           <Text accessibilityRole="alert" style={styles.error}>{favorites.error}</Text>
         )}
@@ -143,16 +157,17 @@ export function WardrobeScreen({ account, onLogout }: { account: Account; onLogo
           </ScrollView>
         )}
         <FlatList testID="wardrobe-list" key={columns} numColumns={columns} data={visible} keyExtractor={item => item.id}
-          initialNumToRender={3} windowSize={3} columnWrapperStyle={styles.options}
+          initialNumToRender={3} windowSize={3} columnWrapperStyle={single ? undefined : styles.options}
           contentContainerStyle={styles.list} refreshing={false} onRefresh={snapshot ? reload : undefined}
           renderItem={({ item }) => (
             <View style={{ width: cardWidth }}>
-              <GarmentCard key={item.photoPath} item={item} account={account} setSelected={setSelected} />
+              <GarmentCard key={item.photoPath} item={item} compact={single} account={account} setSelected={setSelected} />
             </View>
           )}
           ListEmptyComponent={
             <View style={styles.empty}>
-              {!snapshot && !failed && <ActivityIndicator size="large" color="#344E41" />}
+              {!snapshot && !failed && <ActivityIndicator size="large" color={palette.primary} />}
+              <Icon name="checkroom" size={38} color={palette.accent} />
               <Text style={styles.message} accessibilityLiveRegion="polite">
                 {snapshot ? 'Dolabında henüz parça yok.' : failed ? 'Dolabın yüklenemedi.' : 'Dolabın yükleniyor…'}
               </Text>
@@ -164,11 +179,6 @@ export function WardrobeScreen({ account, onLogout }: { account: Account; onLogo
             </View>
           }
         />
-        {snapshot && (
-          <Pressable accessibilityRole="button" style={[styles.suggest, styles.active]} onPress={() => setOutfit({})}>
-            <Text style={[styles.label, styles.white]}>Kombin öner</Text>
-          </Pressable>
-        )}
       </View>
       {selected && <GarmentEditor {...selected} account={account} onCancel={() => setSelected(undefined)}
         onSaved={invalidate} onRefreshAfterDelete={() => {
@@ -176,10 +186,33 @@ export function WardrobeScreen({ account, onLogout }: { account: Account; onLogo
           favorites.invalidate();
           invalidate();
         }} onSuggest={() => { setSelected(undefined); setOutfit({ anchorId: selected.item.id }); }} />}
-      {showFavorites && <FavoritesScreen account={account} favorites={favorites} onClose={() => setShowFavorites(false)} />}
+      {showFavorites && <FavoritesScreen single={single} account={account} favorites={favorites} onClose={() => setShowFavorites(false)} />}
       {outfit && snapshot && <OutfitScreen account={account} snapshot={snapshot} anchorId={outfit.anchorId} favorites={favorites}
         onClose={() => setOutfit(undefined)} onStale={invalidate}
         onAdd={() => { setOutfit(undefined); setIntake({}); }} />}
+      {!outfit && (
+        <View style={styles.nav}>
+          {([
+            ['Dolabım', 'checkroom', () => setShowFavorites(false), !showFavorites],
+            ['Kombin öner', 'auto-awesome', () => { setShowFavorites(false); setOutfit({}); }, false],
+            ['Parça ekle', 'add', () => { setShowFavorites(false); setIntake({}); }, false],
+            ['Favoriler', 'favorite-border', () => setShowFavorites(true), showFavorites],
+            ['Hesap', 'person-outline', () => setShowAccount(true), false],
+          ] as const).map(([name, icon, action, active]) => {
+            const add = icon === 'add';
+            if (!snapshot && (add || icon === 'auto-awesome')) return null;
+            return (
+              <Pressable key={name} accessibilityRole="button" accessibilityLabel={name}
+                accessibilityState={{ selected: active }} style={styles.navItem} onPress={action}>
+                <View style={add && styles.add}>
+                  <Icon name={icon} size={add ? 28 : 23} color={add ? palette.white : active ? palette.primary : palette.muted} />
+                </View>
+                {!add && <Text style={[styles.navLabel, !active && styles.muted]}>{name}</Text>}
+              </Pressable>
+            );
+          })}
+        </View>
+      )}
       {intake && <PhotoIntakeScreen account={account} initialUri={intake.uri} initialFailure={intake.failed}
         onCancel={() => setIntake(undefined)} onSaved={() => { setIntake(undefined); invalidate(); }} />}
     </View>
@@ -187,25 +220,34 @@ export function WardrobeScreen({ account, onLogout }: { account: Account; onLogo
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: '#F7F5EF', alignItems: 'center' },
+  page: { flex: 1, backgroundColor: palette.surface, alignItems: 'center' },
   hidden: { display: 'none' },
-  content: { flex: 1, width: '100%', maxWidth: 1000, paddingHorizontal: 16, paddingTop: 48 },
-  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
-  brand: { color: '#344E41', fontSize: 19, fontWeight: '700', letterSpacing: 1 },
-  title: { color: '#20241F', fontSize: 38, fontFamily: 'serif' },
-  label: { color: '#344E41', fontWeight: '600', fontSize: 15 },
-  link: { minHeight: 44, justifyContent: 'center' },
-  filters: { flexGrow: 0, marginBottom: 18 },
+  header: { width: '100%', maxWidth: 1000, paddingHorizontal: 16, paddingTop: 48 },
+  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  logo: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  brand: { color: palette.ink, fontFamily: font.display, fontSize: 21 },
+  control: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  tabs: { flexDirection: 'row', borderBottomWidth: 1, borderColor: palette.line },
+  tab: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 46, borderBottomWidth: 2, borderColor: 'transparent' },
+  underline: { borderColor: palette.primary },
+  content: { flex: 1, width: '100%', maxWidth: 1000, paddingHorizontal: 16 },
+  summary: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', marginVertical: 16 },
+  count: { fontVariant: ['tabular-nums'], fontSize: 12, color: palette.muted },
+  label: { color: palette.ink, fontFamily: font.label, fontSize: 15 },
+  muted: { color: palette.muted },
+  filters: { flexGrow: 0, flexShrink: 0, marginBottom: 14 },
   options: { gap: 12 },
-  chip: { minHeight: 44, justifyContent: 'center', borderRadius: 24, paddingHorizontal: 18,
-    borderWidth: 1, borderColor: '#CED5CB', backgroundColor: '#FFFFFF' },
-  active: { backgroundColor: '#344E41', borderColor: '#344E41' },
-  white: { color: '#FFFFFF' },
-  list: { flexGrow: 1, paddingBottom: 48, gap: 14 },
-  empty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 18, paddingBottom: 80 },
-  message: { color: '#344E41', fontSize: 18, textAlign: 'center' },
-  suggest: { minHeight: 52, alignItems: 'center', justifyContent: 'center', borderRadius: 14,
-    marginTop: 12, marginBottom: 36 },
-  caption: { color: '#58665C', fontSize: 14 },
-  error: { color: '#9F3023', fontSize: 15, marginBottom: 12 },
+  chip: { minHeight: 40, justifyContent: 'center', borderRadius: 24, paddingHorizontal: 16, backgroundColor: palette.container },
+  active: { backgroundColor: palette.primary },
+  white: { color: palette.white },
+  list: { flexGrow: 1, paddingBottom: 18, gap: 12 },
+  empty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 16, paddingVertical: 48, backgroundColor: palette.low, borderRadius: 24 },
+  message: { color: palette.muted, fontFamily: font.body, fontSize: 16, textAlign: 'center' },
+  nav: { width: '100%', flexDirection: 'row', alignItems: 'center', paddingTop: 10, paddingBottom: 32,
+    backgroundColor: palette.white, borderTopWidth: 1, borderColor: palette.line },
+  navItem: { flex: 1, minHeight: 48, alignItems: 'center', justifyContent: 'center', gap: 4 },
+  navLabel: { color: palette.ink, fontFamily: font.label, fontSize: 11, textAlign: 'center' },
+  add: { backgroundColor: palette.primary, borderRadius: 24, width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
+  caption: { fontFamily: font.body, color: palette.muted, fontSize: 14 },
+  error: { color: palette.error, fontSize: 15, marginBottom: 12 },
 });
