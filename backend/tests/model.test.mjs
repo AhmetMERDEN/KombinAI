@@ -19,12 +19,13 @@ test('Gemini’ye yalnızca JPEG ve talimatları gönderir, doğrulanmış etike
     return response(shirt);
   });
   assert.deepEqual(result, { status: 'ready', labels: shirt });
-  assert.equal(timeout.mock.calls[0].arguments[0], 20000);
+  assert.equal(timeout.mock.calls[0].arguments[0], 120_000);
   assert.equal(request.signal, timeout.mock.calls[0].result);
-  assert.equal(request.url, 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent');
+  assert.equal(request.url, 'https://generativelanguage.googleapis.com/v1beta/models/gemini-4-hydrogen:generateContent');
   assert.equal(request.headers['x-goog-api-key'], 'test-secret');
   assert.equal(request.redirect, 'error');
   const body = JSON.parse(request.body);
+  assert.equal(body.generationConfig.thinkingConfig.thinkingLevel, 'LOW');
   assert.equal(body.generationConfig.responseMimeType, 'application/json');
   assert.equal(body.generationConfig.responseJsonSchema.additionalProperties, false);
   assert.deepEqual(body.contents, [{ role: 'user', parts: [

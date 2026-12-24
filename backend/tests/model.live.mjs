@@ -18,12 +18,20 @@ for (const [file, category, colors] of photos) {
     const { data, width, height } = jpeg.decode(readFileSync(new URL(file, import.meta.url)));
     const photo = jpeg.encode({ data, width, height }, 85).data;
     let status;
+    let finishReason;
+    const started = Date.now();
     const result = await analyzePhoto(photo, key, async (url, init) => {
       const response = await fetch(url, init);
       status = response.status;
+      if (response.ok) {
+        const data = await response.clone().json();
+        finishReason = data.candidates?.[0]?.finishReason;
+      }
       return response;
     });
-    assert.equal(result.status, 'ready', status ? `Model yanıtı HTTP ${status}, sonuç ${result.status}` : 'Modele ulaşılamadı.');
+    const elapsed = Date.now() - started;
+    const detail = status ? `HTTP ${status}, ${finishReason ?? 'bitiş nedeni yok'}` : 'HTTP yanıtı yok';
+    assert.equal(result.status, 'ready', `${detail}, ${elapsed} ms, sonuç ${result.status}`);
     assert.equal(result.labels.category, category);
     assert.ok(colors.includes(result.labels.color), `Beklenmeyen renk: ${result.labels.color}`);
   });

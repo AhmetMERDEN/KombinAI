@@ -32,7 +32,7 @@ function response(data: unknown, status = 200) {
 }
 
 async function open(...garments: Garment[]) {
-  const account = new Account({ userId, accessToken: 'session', expiresAt: Date.now() + 60000 });
+  const account = new Account({ userId, accessToken: 'session', expiresAt: Date.now() + 300_000 });
   jest.mocked(getWardrobe).mockResolvedValue({ garments, version: '9007199254740993' });
   rank.mockReset().mockResolvedValue(response(single));
   globalThis.fetch = jest.fn(async (url, options) => {
@@ -202,7 +202,9 @@ test('istemci süresi dolunca temel öneri gösterir ve geç gelen yanıtı yok 
     let finish!: () => void;
     rank.mockReturnValueOnce(new Promise(resolve => { finish = () => resolve(response(single)); }));
     await press('Kombin öner');
-    await act(async () => { jest.advanceTimersByTime(15000); });
+    await act(async () => { jest.advanceTimersByTime(120_000); });
+    expect(rank.mock.calls[0][1].signal.aborted).toBe(false);
+    await act(async () => { jest.advanceTimersByTime(25_000); });
     expect(rank.mock.calls[0][1].signal.aborted).toBe(true);
     expect(screen.getByText('Temel öneri')).toBeOnTheScreen();
     await act(async () => finish());

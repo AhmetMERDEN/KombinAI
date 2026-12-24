@@ -33,15 +33,17 @@ test('yalnızca sürüm, geçici kodlar ve sınırlı sayıda parça kimliği ka
 test('Gemini yalnızca geçici kod ve izinli etiketleri alır', async t => {
   const timeout = t.mock.method(AbortSignal, 'timeout');
   let request;
-  const result = await rankOutfits(candidates, garments, 'test-secret', async (_, init) => {
-    request = init;
+  const result = await rankOutfits(candidates, garments, 'test-secret', async (url, init) => {
+    request = { url, ...init };
     return response([second, first]);
   });
   assert.deepEqual(result, { status: 'ready', results: [second, first] });
-  assert.equal(timeout.mock.calls[0].arguments[0], 8000);
+  assert.equal(timeout.mock.calls[0].arguments[0], 120_000);
   assert.equal(request.signal, timeout.mock.calls[0].result);
+  assert.equal(request.url, 'https://generativelanguage.googleapis.com/v1beta/models/gemini-4-hydrogen:generateContent');
   assert.equal(request.redirect, 'error');
   const body = JSON.parse(request.body);
+  assert.equal(body.generationConfig.thinkingConfig.thinkingLevel, 'LOW');
   assert.equal(body.generationConfig.responseMimeType, 'application/json');
   assert.deepEqual(body.generationConfig.responseJsonSchema.items.properties.code.enum, ['C1', 'C2']);
   assert.deepEqual(body.contents, [{ role: 'user', parts: [{ text: JSON.stringify([

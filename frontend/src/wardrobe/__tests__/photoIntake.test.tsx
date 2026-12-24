@@ -5,6 +5,7 @@ import * as storage from 'expo-secure-store';
 import { AppState, Platform } from 'react-native';
 
 import { Account } from '../../../session';
+import { sendDraft } from '../photoDraft';
 import { preparePhoto } from '../preparePhoto';
 import { WardrobeScreen } from '../WardrobeScreen';
 import { getWardrobe } from '../wardrobeRepository';
@@ -27,6 +28,23 @@ jest.mock('../../favorites/favoriteRepository', () => ({ listFavorites: async ()
 jest.mock('../preparePhoto', () => ({ preparePhoto: jest.fn() }));
 
 jest.mock('../../../supabaseConfig', () => ({ url: 'https://example.test', key: 'test' }));
+
+test('analiz için model süresine ek olarak 25 saniye bekler', async () => {
+  jest.useFakeTimers();
+  try {
+    const session = { userId: 'a', accessToken: 'test', expiresAt: Date.now() + 300_000 };
+    jest.mocked(globalThis.fetch).mockImplementationOnce(async (_, init) => {
+      jest.advanceTimersByTime(120_000);
+      expect(init?.signal?.aborted).toBe(false);
+      jest.advanceTimersByTime(25_000);
+      expect(init?.signal?.aborted).toBe(true);
+      throw new Error('timeout');
+    });
+    await expect(sendDraft(session, 'draft', 'analyze')).rejects.toThrow('timeout');
+  } finally {
+    jest.useRealTimers();
+  }
+});
 
 test('kesintide aynı taslağı tekrar gönderir, vazgeçince bırakır', async () => {
   gallery.mockResolvedValueOnce(photo(first));

@@ -1,6 +1,7 @@
 import { toByteArray } from 'base64-js';
 
 import { isAnalysisOutput, type GarmentLabels, type PhotoAnalysis } from '../../../backend/supabase/functions/_shared/domain';
+import { modelRequestTimeoutMs } from '../../../backend/supabase/functions/_shared/modelTimeout';
 import type { Session } from '../../auth';
 import { key, url } from '../../supabaseConfig';
 
@@ -14,8 +15,8 @@ export async function sendDraft(session: Session, draftId: string, action: 'anal
   Promise<PhotoAnalysis | void> {
   if (!key || !url || Date.now() >= session.expiresAt) throw new Error();
   const controller = new AbortController();
-  // Allow time for upload and storage in addition to the server's 20 s model timeout.
-  const timeout = setTimeout(() => controller.abort(), action === 'analyze' ? 45000 : 20000);
+  // Allow time for upload and storage in addition to the server's model timeout.
+  const timeout = setTimeout(() => controller.abort(), action === 'analyze' ? modelRequestTimeoutMs : 20000);
   try {
     const endpoint = `${url.replace(/\/$/, '')}/functions/v1/photo-intake?action=${action}&draftId=${draftId}`;
     const response = await fetch(endpoint, {

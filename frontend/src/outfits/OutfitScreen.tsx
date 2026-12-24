@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, BackHandler, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import type { Category, WardrobeSnapshot } from '../../../backend/supabase/functions/_shared/domain';
+import { modelRequestTimeoutMs } from '../../../backend/supabase/functions/_shared/modelTimeout';
 import type { Account } from '../../session';
 import type { Favorites } from '../favorites/useFavorites';
 import { OutfitPieces } from '../wardrobe/GarmentCard';
@@ -38,7 +39,7 @@ export function OutfitScreen({ account, snapshot, anchorId, onClose, onAdd, onSt
 
   useEffect(() => {
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 15000);
+    const timeout = setTimeout(() => controller.abort(), modelRequestTimeoutMs);
     let active = true;
     void account.run(() => recommendOutfits(account.session, snapshot, anchorId, controller.signal), data => {
       if (!active) return;
