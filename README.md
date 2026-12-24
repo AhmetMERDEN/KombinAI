@@ -251,6 +251,28 @@ SDK 58 ile uyumlu [Expo Go](https://expo.dev/go?sdkVersion=58) kullanın.
 İlk açılışta indirme gerekebilir. Ekranda “KombinAI” ve “Bugün ne giysem?”
 görünmelidir. [İlk giriş](#mailpit-ile-giriş) için Mailpit'teki kodu kullanın.
 
+### Android telefonda USB olmadan test
+
+Telefonun mobil erişim noktasını açıp bilgisayarı bu ağa bağlayın.
+İki cihazı aynı güvenilir Wi-Fi ağına da bağlayabilirsiniz. Yukarıdaki
+yerel Supabase kurulumu tamamlanmış ve `frontend/.env.local` içinde
+yayınlanabilir anahtar tanımlanmış olmalıdır. Depo kökünde çalıştırın.
+
+```sh
+npm --prefix frontend run start:wifi
+```
+
+Terminali açık tutun. Telefonda Expo Go içinden **Scan QR code** ile
+terminaldeki kodu okutun. Kodu tekrar göstermek için terminalde `E` tuşuna
+basın. Ağı değiştirirseniz `Ctrl+C` ile durdurup komutu yeniden çalıştırın.
+
+`frontend/scripts/start-wifi.cjs` Wi-Fi bağdaştırıcısının IPv4 adresini
+Expo (8083) ve Supabase (54321) için yalnızca bu oturumda kullanır.
+Emülatör ayarları korunur. Bağdaştırıcı adı farklıysa örneğin
+`npm --prefix frontend run start:wifi -- Ethernet` kullanın.
+Telefonun iki porta da erişebilmesi gerekir. Yerel HTTP bağlantısı
+şifrelenmediği için ortak ağlarda kullanmayın.
+
 ## Kontroller
 
 Yerel Supabase açıkken `backend/` içinde çalıştırın.
