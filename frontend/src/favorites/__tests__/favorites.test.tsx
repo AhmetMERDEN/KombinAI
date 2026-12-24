@@ -103,7 +103,7 @@ test('silme sonrası favoriler yenilenirken eski kombin açılmaz', async () => 
     .mockReturnValue(pending);
   await press('Silmeyi onayla');
   await press('Favoriler');
-  expect(screen.queryByText('Kombini aç')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Kombini aç' })).toBeNull();
   expect(screen.getByText('Favoriler yükleniyor…')).toBeOnTheScreen();
   await act(async () => finish());
   expect(screen.getByText('Henüz favorin yok.')).toBeOnTheScreen();
@@ -160,7 +160,7 @@ test('öneriyi kaydeder, ikinci oturumda fotoğrafla açar ve kaldırınca kart�
   expect(screen.getByText('Alt · Mavi')).toBeOnTheScreen();
   await press('Favoriden çıkar');
   expect(screen.getByText('Henüz favorin yok.')).toBeOnTheScreen();
-  expect(screen.queryByText('Kombini aç')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Kombini aç' })).toBeNull();
 });
 
 test('öneride parça sırasından bağımsız eşleştirir, hatalı silmede yeniden denetir', async () => {
@@ -187,7 +187,7 @@ test('odakta ve aşağı çekince yeniler, başka cihazdan silinen açık ayrın
   expect(screen.getByText('Henüz favorin yok.')).toBeOnTheScreen();
   rows = [saved];
   await userEvent.setup().pullToRefresh(screen.getByTestId('favorites-list'));
-  expect(screen.getByText('Kombini aç')).toBeOnTheScreen();
+  expect(screen.getByRole('button', { name: 'Kombini aç' })).toBeOnTheScreen();
 });
 
 test('geç gelen ilk liste güncel sonucu ezmez ve başka hesabın fotoğrafını göstermez', async () => {
@@ -197,11 +197,11 @@ test('geç gelen ilk liste güncel sonucu ezmez ve başka hesabın fotoğrafın�
   rows = [saved];
   await press('Favoriler');
   await act(async () => finish());
-  expect(screen.getByText('Kombini aç')).toBeOnTheScreen();
+  expect(screen.getByRole('button', { name: 'Kombini aç' })).toBeOnTheScreen();
   rows = [{ id, garments: [{ ...saved.garments[0], photo_path: saved.garments[0].photo_path.replace(userId, id) }] }];
   await userEvent.setup().pullToRefresh(screen.getByTestId('favorites-list'));
   expect(screen.getByRole('alert')).toBeOnTheScreen();
-  expect(screen.queryByText('Kombini aç')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Kombini aç' })).toBeNull();
   rows = [];
   await press('Tekrar dene');
   expect(screen.getByText('Henüz favorin yok.')).toBeOnTheScreen();
@@ -216,7 +216,7 @@ test('ayrıntıdan listeye ve dolaba dönünce diğer oturumdaki değişiklikler
   await press('Favorilere dön');
   expect(screen.getByText('Henüz favorin yok.')).toBeOnTheScreen();
   wardrobe = [];
-  await press('Dolaba dön');
+  await press('Dolabım');
   expect(screen.getByText('Dolabında henüz parça yok.')).toBeOnTheScreen();
 });
 
@@ -232,7 +232,7 @@ test('kayıt sürerken çift dokunma ve ekran geçişi aynı favoriyi ikinci kez
   await press('Favoriler');
   rows = [saved];
   await act(async () => finish());
-  expect(screen.getByText('Kombini aç')).toBeOnTheScreen();
+  expect(screen.getByRole('button', { name: 'Kombini aç' })).toBeOnTheScreen();
   expect(rpc.mock.calls.filter(([name]) => name === 'save_favorite')).toHaveLength(1);
 });
 
@@ -257,4 +257,29 @@ test('fotoğraf hatasından sonra aynı yolu yenileyince fotoğrafı gösterir',
   expect(screen.getByText('Fotoğraf yüklenemedi')).toBeOnTheScreen();
   await userEvent.setup().pullToRefresh(screen.getByTestId('favorites-list'));
   expect(screen.getByLabelText('Kot fotoğrafı')).toBeOnTheScreen();
+});
+
+test('sekmeler gerçek parça, kategori ve kayıtlı kombin sayılarını gösterir', async () => {
+  rows = [saved];
+  await open();
+  expect(screen.getByText('2 kategori')).toBeOnTheScreen();
+  await press('Üst');
+  expect(screen.queryByRole('button', { name: 'Kot' })).toBeNull();
+  await fireEvent.press(screen.getByRole('tab', { name: 'Kombinler' }));
+  expect(screen.getByText('Gardırobunda 1 kombin var')).toBeOnTheScreen();
+  await press('Liste görünümü');
+  expect(screen.getByText('2 parça')).toBeOnTheScreen();
+  await fireEvent.press(screen.getByRole('tab', { name: 'Parçalar' }));
+  expect(screen.getByRole('button', { name: 'Üst' })).toHaveProp('accessibilityState', { selected: true });
+});
+
+test('kombinleri parça sayısına göre süzer ve tümünü tekrar gösterir', async () => {
+  rows = [saved, { ...saved, id: userId, garments: saved.garments.slice(0, 1) }];
+  await open();
+  await press('Favoriler');
+  await press('2 parçalı');
+  expect(screen.getByText('Kot · Gömlek')).toBeOnTheScreen();
+  expect(screen.queryByText('1 parça')).toBeNull();
+  await press('Tümü');
+  expect(screen.getAllByRole('button', { name: 'Kombini aç' })).toHaveLength(2);
 });
