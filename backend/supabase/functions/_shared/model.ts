@@ -34,13 +34,16 @@ function parseOutput(data: unknown): unknown {
   return JSON.parse(parts[0].text);
 }
 
+type ImagePart = { inlineData: { mimeType: 'image/jpeg'; data: string } };
+
 type ModelRequest = {
   instructions: string;
-  part: { text: string } | { inlineData: { mimeType: 'image/jpeg'; data: string } };
+  part: { text: string } | ImagePart | ImagePart[];
+  signal?: AbortSignal;
   schema: object;
 };
 
-export async function generateJson({ instructions, part, schema }: ModelRequest,
+export async function generateJson({ instructions, part, schema, signal }: ModelRequest,
   apiKey: string | undefined, fetcher = fetch): Promise<unknown> {
   if (!apiKey?.trim()) return null;
   try {
@@ -50,10 +53,10 @@ export async function generateJson({ instructions, part, schema }: ModelRequest,
       method: 'POST',
       headers: { 'x-goog-api-key': apiKey.trim(), 'Content-Type': 'application/json' },
       redirect: 'error',
-      signal: AbortSignal.timeout(modelTimeoutMs),
+      signal: signal ?? AbortSignal.timeout(modelTimeoutMs),
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: instructions }] },
-        contents: [{ role: 'user', parts: [part] }],
+        contents: [{ role: 'user', parts: Array.isArray(part) ? part : [part] }],
         generationConfig: {
           responseMimeType: 'application/json', responseJsonSchema: schema,
           maxOutputTokens: 512, thinkingConfig: { thinkingLevel: 'LOW' },

@@ -197,9 +197,11 @@ dolapta kalmalıdır. Yeni listeyi onaylayabilir veya **Vazgeç** ile dönebilir
 **Dolabım** ekranında alt menünün ortasındaki **+** (Parça ekle) ile [fotoğraf ekranını](frontend/src/wardrobe/PhotoIntakeScreen.tsx)
 açın. İlk kullanımda analiz ve saklama açıklaması görünür. **Anladım** seçimi
 cihazda hesap başına tutulur. Önizleme cihazda kalır. **Analiz et** ile
-sunucu arka planı beyaza çevirirken [Gemini](backend/README.md#fotoğraf-analizi)
-orijinalden ad, kategori, renk ve tür önerir. Kaydetmeden önce fotoğrafı ve
-özellikleri kontrol edin. Temizleme başarısız olursa uygulama uyarı gösterir
+[Gemini](backend/README.md#fotoğraf-analizi) orijinalden ad, kategori, renk ve tür önerir.
+Sunucu arka planı kaldırır. Gemini, kesimden bir mağaza fotoğrafı üretmeyi
+dener ve sonucu orijinalle karşılaştırır. Üretim veya eşleşme başarısızsa
+gri fondaki kesim gösterilir. Yapay zekâ ayrıntıları değiştirebilir.
+Kaydetmeden önce rengi, kesimi, desenleri ve özellikleri kontrol edin. Temizleme başarısız olursa uygulama uyarı gösterir
 ve onayınıza orijinali sunar.
 Sunucuda model anahtarı yoksa analiz tamamlanamaz. **Tekrar dene** aynı
 taslağı kullanır. **Vazgeç**, Android geri tuşu veya yeni bir seçim

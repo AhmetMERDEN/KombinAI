@@ -21,7 +21,7 @@ const analysisErrors = {
 };
 
 function PhotoNotice({ userId }: { userId: string }) {
-  const key = `kombinai.photoNotice.v5.${userId}`;
+  const key = `kombinai.photoNotice.v6.${userId}`;
   const [visible, setVisible] = useState(true);
 
   useEffect(() => {
@@ -33,7 +33,7 @@ function PhotoNotice({ userId }: { userId: string }) {
     <View style={styles.notice}>
       <Text style={styles.body}>
         Analiz et seçeneğiyle fotoğrafın Google Gemini’ye gönderilir. Yapay zekâ kıyafetin adını, kategorisini, rengini ve türünü önerir.
-        KombinAI sunucusundaki model arka planı beyaza çevirir.
+        KombinAI arka planı kaldırır. Gemini, temizlenmiş fotoğraftan bir ürün görseli oluşturur ve orijinalle karşılaştırır.
         Yalnızca kıyafeti gösteren, yüz veya kişisel bilgi içermeyen bir fotoğraf seç.
         Kaydetmediğin fotoğraf KombinAI’da 24 saat taslak olarak saklanır. Kaydettiğin fotoğrafı yalnızca sen dolabında görebilirsin.
         Google, kötüye kullanımı önlemek için fotoğrafı ve yanıtı daha uzun süre saklayabilir.
@@ -200,7 +200,10 @@ export function PhotoIntakeScreen({ account, initialUri, initialFailure, onCance
             <Text style={styles.body}>Tek bir kıyafeti iyi ışıkta, tamamı görünecek şekilde fotoğrafla.</Text>
           )}
           {uri && !labels && (
-            <Text style={styles.caption}>Analiz et ile arka planı beyaza çevirip kıyafetin özelliklerini buluruz. Kaydetmeden önce sonucu kontrol edebilirsin.</Text>
+            <Text style={styles.caption}>Analiz et ile arka planı kaldırıp kıyafetin özelliklerini buluruz. Gemini aynı parçayı mağaza fotoğrafı gibi düzenlemeyi dener.</Text>
+          )}
+          {labels && analysis?.preview && (
+            <Text style={styles.caption}>Görsel yapay zekâyla düzenlenmiş olabilir. Kaydetmeden önce rengi, kesimi ve desenleri kontrol et.</Text>
           )}
           {labels && !analysis?.preview && (
             <Text style={styles.caption}>Arka plan temizlenemedi. Kaydedersen orijinal fotoğraf kullanılacak.</Text>
@@ -268,7 +271,7 @@ const styles = StyleSheet.create({
   caption: { fontFamily: font.body, fontSize: 15, lineHeight: 21, color: palette.muted },
   notice: { backgroundColor: palette.white, borderColor: palette.container, borderWidth: 1, borderRadius: 16, padding: 16, paddingBottom: 4 },
   image: { width: '100%', aspectRatio: 1, backgroundColor: palette.low, borderRadius: 16 },
-  preview: { aspectRatio: 1.35 },
+  preview: { width: '70%', aspectRatio: 3 / 4, alignSelf: 'center' },
   summary: { flex: 1, gap: 6, paddingBottom: 12 },
   link: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-end' },
   button: { minHeight: 52, alignItems: 'center', justifyContent: 'center', borderRadius: 12,

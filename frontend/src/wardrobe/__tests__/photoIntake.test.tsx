@@ -217,7 +217,8 @@ test.each(['android', 'ios'] as const)('%s tek analizle temizlenmiş fotoğrafı
   } as Response));
   await press('Analiz et');
   expect(send).toHaveBeenCalledTimes(1);
-  expect(send.mock.calls[0][1]?.headers).toMatchObject({ 'X-Photo-Cleanup': 'segment' });
+  expect(send.mock.calls[0][1]?.headers).toMatchObject({ 'X-Photo-Cleanup': 'catalog' });
+  expect(screen.getByText(/rengi, kesimi ve desenleri/)).toBeOnTheScreen();
   expect(screen.getByLabelText(preview)).toHaveProp('source', { uri: 'data:image/jpeg;base64,/9j/2Q==' });
   expect(screen.getByText('Kazak')).toBeOnTheScreen();
   expect(screen.getByRole('button', { name: 'Dolaba kaydet' })).toBeDisabled();
