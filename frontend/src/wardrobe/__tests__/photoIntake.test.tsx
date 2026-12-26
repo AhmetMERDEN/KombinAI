@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { fromByteArray } from 'base64-js';
 import { PermissionStatus } from 'expo';
 import * as picker from 'expo-image-picker';
 import * as storage from 'expo-secure-store';
@@ -26,7 +27,7 @@ jest.mock('expo-file-system', () => ({
 }));
 jest.mock('../wardrobeRepository', () => ({ getWardrobe: jest.fn() }));
 jest.mock('../../favorites/favoriteRepository', () => ({ listFavorites: async () => [] }));
-jest.mock('../preparePhoto', () => ({ preparePhoto: jest.fn() }));
+jest.mock('../preparePhoto', () => ({ preparePhoto: jest.fn(), maxBytes: 5 * 1024 * 1024 }));
 
 jest.mock('../../../supabaseConfig', () => ({ url: 'https://example.test', key: 'test' }));
 
@@ -201,6 +202,104 @@ const second = 'file:///cache/ImagePicker/22222222-2222-4222-8222-222222222222.j
 const firstPreview = 'data:image/jpeg;base64,AQ==';
 const secondPreview = 'data:image/jpeg;base64,Ag==';
 const originalFetch = globalThis.fetch;
+
+const cleanButton = 'Arka planı temizle';
+const cleanBytes = Uint8Array.of(255, 216, 255, 219, 255, 217);
+const cleanUri = 'data:image/jpeg;base64,' + fromByteArray(cleanBytes);
+const cleanResponse = {
+  status: 200, ok: true, headers: { get: () => 'image/jpeg' }, arrayBuffer: async () => cleanBytes.buffer,
+} as unknown as Response;
+
+test.each([
+  ['originalOnError', 'android', null, firstPreview],
+  ['orijinal', 'android', 'Orijinal', firstPreview],
+  ['temizlenmiş', 'android', 'Temizlenmiş', cleanUri],
+  ['originalOnError', 'ios', null, firstPreview],
+  ['orijinal', 'ios', 'Orijinal', firstPreview],
+  ['temizlenmiş', 'ios', 'Temizlenmiş', cleanUri],
+] as const)('%s (%s) ile yalnızca seçilen sürümü analiz eder ve bir kez kaydeder', async (_, os, choice, expected) => {
+  jest.replaceProperty(Platform, 'OS', os);
+  gallery.mockResolvedValueOnce(photo('content://media/photo/1'));
+  await open();
+  await press('Galeriden seç');
+  const analyzeUris: string[] = [];
+  let confirmCount = 0;
+  const send = jest.mocked(globalThis.fetch);
+  send.mockResolvedValueOnce(choice ? cleanResponse : { ok: false, status: 422 } as Response);
+  send.mockImplementation(async (url, init) => {
+    const draftId = String(url).split('draftId=')[1];
+    if (String(url).includes('action=analyze')) {
+      analyzeUris.push('data:image/jpeg;base64,' + fromByteArray(new Uint8Array(init?.body as ArrayBuffer)));
+      return { ok: true, json: async () => ({ draftId, status: 'ready', labels: sweater }) } as Response;
+    }
+    if (String(url).includes('action=confirm')) confirmCount++;
+    return { ok: true, json: async () => ({ draftId, status: 'confirmed', garment: { id: '1' } }) } as Response;
+  });
+  await press(cleanButton);
+  expect(send).toHaveBeenCalledTimes(1);
+  expect(send).toHaveBeenCalledWith('https://example.test/functions/v1/clean-photo', expect.objectContaining({
+    method: 'POST', body: Uint8Array.of(1).buffer,
+    headers: expect.objectContaining({ 'X-Photo-Cleanup': 'white-background', 'Content-Type': 'image/jpeg' }),
+  }));
+  if (choice) {
+    expect(screen.getByLabelText(preview)).toHaveProp('source', { uri: firstPreview });
+    await press('Temizlenmiş');
+    if (choice === 'Orijinal') await press(choice);
+  } else {
+    expect(screen.getByRole('alert')).toHaveTextContent(/orijinal/i);
+  }
+  expect(screen.getByLabelText(preview)).toHaveProp('source', { uri: expected });
+  await press('Analiz et');
+  await press('Dolaba kaydet');
+  expect(analyzeUris).toEqual([expected]);
+  expect(confirmCount).toBe(1);
+  expect(screen.queryByLabelText(preview)).toBeNull();
+  expect(mockDelete).not.toHaveBeenCalled();
+});
+
+test.each(['vazgeç', 'çıkış'])('%s sırasında temizlemeyi iptal eder', async action => {
+  gallery.mockResolvedValueOnce(photo(first));
+  await open();
+  await press('Galeriden seç');
+  const send = jest.mocked(globalThis.fetch);
+  send.mockImplementationOnce((_, init) => new Promise((_, reject) => {
+    init?.signal?.addEventListener('abort', () => reject(new Error('aborted')));
+  }));
+  await press(cleanButton);
+  expect(screen.getByRole('button', { name: 'Analiz et' })).toBeDisabled();
+  if (action === 'vazgeç') await press('Vazgeç');
+  else await screen.unmount();
+  expect(send.mock.calls[0][1]?.signal?.aborted).toBe(true);
+  expect(mockDelete).toHaveBeenCalledWith(first);
+});
+
+test('yükleme kesilip yeni seçim iptal edilince taslağın sürümünü değiştirmez', async () => {
+  gallery.mockResolvedValueOnce(photo(first)).mockResolvedValueOnce(canceled);
+  await open();
+  await press('Galeriden seç');
+  const send = jest.mocked(globalThis.fetch);
+  send.mockResolvedValueOnce(cleanResponse).mockRejectedValue(new Error());
+  await press(cleanButton);
+  await press('Temizlenmiş');
+  await press('Analiz et');
+  await press('Galeriden seç');
+  expect(screen.queryByText('Orijinal')).toBeNull();
+  await press('Tekrar dene');
+  expect(send.mock.calls[2][0]).toBe(send.mock.calls[1][0]);
+  expect(send.mock.calls[2][1]?.body).toEqual(cleanBytes.buffer);
+});
+
+test('temizlenmiş önizleme açılamazsa orijinali korur', async () => {
+  gallery.mockResolvedValueOnce(photo(first));
+  await open();
+  await press('Galeriden seç');
+  jest.mocked(globalThis.fetch).mockResolvedValueOnce(cleanResponse);
+  await press(cleanButton);
+  await press('Temizlenmiş');
+  await fireEvent(screen.getByLabelText(preview), 'error');
+  expect(screen.getByLabelText(preview)).toHaveProp('source', { uri: firstPreview });
+  expect(screen.getByRole('alert')).toHaveTextContent(/orijinal/i);
+});
 
 beforeEach(() => {
   jest.resetAllMocks();

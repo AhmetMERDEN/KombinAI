@@ -7,12 +7,14 @@ import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'rea
 
 import { isAnalysisOutput, type GarmentLabels, type PhotoAnalysis } from '../../../backend/supabase/functions/_shared/domain';
 import type { Account } from '../../session';
+import { requestCleanPhoto } from './cleanPhoto';
 import { categoryNames, colorNames, GarmentFields, subtypeNames } from './GarmentEditor';
 import { DraftUnavailable, sendDraft } from './photoDraft';
 import { pickPhoto } from './photoPicker';
 
 const failed = 'Fotoğraf açılamadı. Tekrar çek veya başka bir fotoğraf seç.';
 const uploadFailed = 'Taslak yüklenemedi. Tekrar dene veya başka bir fotoğraf seç.';
+const cleanFailed = 'Arka plan temizlenemedi. Orijinal fotoğrafla devam edebilirsin.';
 const analysisErrors = {
   invalid_category: 'Geçerli bir kategori bulunamadı. Tekrar dene veya başka bir fotoğraf seç.',
   needs_retake: 'Tek bir parça net görünmüyor. Daha aydınlık bir yerde yeniden çek veya tekrar dene.',
@@ -51,8 +53,14 @@ function PhotoNotice({ userId }: { userId: string }) {
 export function PhotoIntakeScreen({ account, initialUri, initialFailure, onCancel, onSaved }: {
   account: Account; initialUri?: string; initialFailure?: boolean; onCancel: () => void; onSaved: () => void;
 }) {
-  const [uri, setUri] = useState(initialUri);
+  const [original, setOriginal] = useState(initialUri);
+  const [cleaned, setCleaned] = useState<string>();
+  const [useCleaned, setUseCleaned] = useState(false);
+  const uri = useCleaned ? cleaned : original;
+  const cleaning = useRef<AbortController | null>(null);
+  const analyzing = useRef(false);
   const draftId = useRef<string | undefined>(undefined);
+  const [uploadInterrupted, setUploadInterrupted] = useState(false);
   const [analysis, setAnalysis] = useState<PhotoAnalysis>();
   const labels = analysis?.status === 'ready' ? analysis.labels : undefined;
   const [edits, setEdits] = useState<GarmentLabels>();
@@ -66,12 +74,16 @@ export function PhotoIntakeScreen({ account, initialUri, initialFailure, onCance
 
   useEffect(() => {
     active.current = true;
-    return () => { active.current = false; };
+    return () => {
+      active.current = false;
+      cleaning.current?.abort();
+    };
   }, []);
 
   function discard() {
     const id = draftId.current;
     draftId.current = undefined;
+    setUploadInterrupted(false);
     setAnalysis(undefined);
     setEdits(undefined);
     // Offline drafts expire even when the discard request cannot reach the server.
@@ -79,29 +91,57 @@ export function PhotoIntakeScreen({ account, initialUri, initialFailure, onCance
   }
 
   function cancel() {
-    if (sending || confirming.current) return;
+    if (sending || analyzing.current || confirming.current) return;
+    cleaning.current?.abort();
     discard();
     onCancel();
   }
 
-  function show(next: string) {
+  function show(next?: string) {
     if (!active.current) return;
+    cleaning.current?.abort();
     discard();
-    setUri(next);
+    setOriginal(next);
+    setCleaned(undefined);
+    setUseCleaned(false);
+  }
+
+  async function clean() {
+    if (!original || busy || sending || cleaning.current || draftId.current) return;
+    const controller = new AbortController();
+    cleaning.current = controller;
+    setBusy(true);
+    setError(undefined);
+    try {
+      await account.run(() => requestCleanPhoto(account.session, original, controller.signal), result => {
+        if (controller.signal.aborted) return;
+        if (result) setCleaned(result);
+        else setError(cleanFailed);
+      });
+    } finally {
+      cleaning.current = null;
+      setBusy(false);
+    }
   }
 
   async function upload() {
-    if (!uri || busy || sending) return;
+    if (!uri || busy || sending || cleaning.current || analyzing.current) return;
+    analyzing.current = true;
     setSending(true);
     setError(undefined);
     try {
       const id = draftId.current ??= uuid.v4();
       await account.run(() => sendDraft(account.session, id, 'analyze', analysis ? undefined : uri), result => {
-        if (active.current && draftId.current === id) setAnalysis(result);
+        if (active.current && draftId.current === id) {
+          setUploadInterrupted(false);
+          setAnalysis(result);
+        }
       });
     } catch {
+      setUploadInterrupted(true);
       setError(uploadFailed);
     } finally {
+      analyzing.current = false;
       setSending(false);
     }
   }
@@ -173,9 +213,39 @@ export function PhotoIntakeScreen({ account, initialUri, initialFailure, onCance
           </View>
           {uri ? (
             <Image key={uri} source={{ uri }} accessibilityLabel="Seçilen fotoğraf" resizeMode="contain"
-              style={[styles.image, labels && styles.preview]} onError={() => { discard(); setUri(undefined); setError(failed); }} />
+              style={[styles.image, labels && styles.preview]} onError={() => {
+                show(useCleaned ? original : undefined);
+                setError(useCleaned ? cleanFailed : failed);
+              }} />
           ) : (
             <Text style={styles.body}>Tek bir kıyafeti iyi ışıkta, tamamı görünecek şekilde fotoğrafla.</Text>
+          )}
+          {uri && !analysis && !sending && !uploadInterrupted && (
+            cleaned ? (
+              <View style={styles.choices}>
+                {['Orijinal', 'Temizlenmiş'].map((name, index) => {
+                  const selected = useCleaned === (index === 1);
+                  return (
+                    <Pressable key={name} accessibilityRole="button" accessibilityState={{ selected }}
+                      disabled={busy} onPress={() => setUseCleaned(index === 1)}
+                      style={[styles.button, styles.choice, selected && styles.primary]}>
+                      <Text style={[styles.label, selected && styles.white]}>{name}</Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            ) : (
+              <>
+                <Text style={styles.caption}>
+                  İstersen fotoğrafı KombinAI sunucusuna gönderip arka planı beyaz yapabilirsin.
+                  Bu işlem fotoğrafı kaydetmez. Analiz için orijinali veya temizlenmiş sürümü seçebilirsin.
+                </Text>
+                <Pressable accessibilityRole="button" disabled={busy} onPress={() => void clean()}
+                  style={[styles.button, busy && styles.disabled]}>
+                  <Text style={styles.label}>{busy ? 'İşleniyor…' : 'Arka planı temizle'}</Text>
+                </Pressable>
+              </>
+            )
           )}
           {labels && (
             <>
@@ -214,7 +284,7 @@ export function PhotoIntakeScreen({ account, initialUri, initialFailure, onCance
           {uri && !labels && (
             <Pressable accessibilityRole="button" disabled={busy || sending} onPress={() => void upload()}
               style={styles.button}>
-              <Text style={styles.label}>{sending ? 'Analiz ediliyor…' : analysis || error === uploadFailed ? 'Tekrar dene' : 'Analiz et'}</Text>
+              <Text style={styles.label}>{sending ? 'Analiz ediliyor…' : analysis || uploadInterrupted ? 'Tekrar dene' : 'Analiz et'}</Text>
             </Pressable>
           )}
           <Pressable accessibilityRole="button" disabled={busy || sending} onPress={() => void pick('camera')}
@@ -235,6 +305,8 @@ const styles = StyleSheet.create({
   page: { flexGrow: 1, alignItems: 'center', paddingVertical: 52, paddingHorizontal: 16, backgroundColor: palette.surface },
   content: { width: '100%', maxWidth: 480, gap: 16 },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  choices: { flexDirection: 'row', gap: 10 },
+  choice: { flex: 1 },
   title: { fontSize: 32, fontFamily: font.display, color: palette.ink },
   body: { fontFamily: font.body, fontSize: 16, lineHeight: 24, color: palette.ink },
   caption: { fontFamily: font.body, fontSize: 15, lineHeight: 21, color: palette.muted },
