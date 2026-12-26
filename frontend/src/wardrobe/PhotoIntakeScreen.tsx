@@ -5,10 +5,10 @@ import * as storage from 'expo-secure-store';
 import { useEffect, useRef, useState } from 'react';
 import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { isAnalysisOutput, type GarmentLabels, type PhotoAnalysis } from '../../../backend/supabase/functions/_shared/domain';
+import { isAnalysisOutput, type GarmentLabels } from '../../../backend/supabase/functions/_shared/domain';
 import type { Account } from '../../session';
 import { categoryNames, colorNames, GarmentFields, subtypeNames } from './GarmentEditor';
-import { DraftUnavailable, sendDraft } from './photoDraft';
+import { type DraftAnalysis, DraftUnavailable, sendDraft } from './photoDraft';
 import { pickPhoto } from './photoPicker';
 
 const failed = 'Fotoğraf açılamadı. Tekrar çek veya başka bir fotoğraf seç.';
@@ -21,7 +21,7 @@ const analysisErrors = {
 };
 
 function PhotoNotice({ userId }: { userId: string }) {
-  const key = `kombinai.photoNotice.v4.${userId}`;
+  const key = `kombinai.photoNotice.v5.${userId}`;
   const [visible, setVisible] = useState(true);
 
   useEffect(() => {
@@ -33,6 +33,7 @@ function PhotoNotice({ userId }: { userId: string }) {
     <View style={styles.notice}>
       <Text style={styles.body}>
         Analiz et seçeneğiyle fotoğrafın Google Gemini’ye gönderilir. Yapay zekâ kıyafetin adını, kategorisini, rengini ve türünü önerir.
+        KombinAI sunucusundaki model arka planı beyaza çevirir.
         Yalnızca kıyafeti gösteren, yüz veya kişisel bilgi içermeyen bir fotoğraf seç.
         Kaydetmediğin fotoğraf KombinAI’da 24 saat taslak olarak saklanır. Kaydettiğin fotoğrafı yalnızca sen dolabında görebilirsin.
         Google, kötüye kullanımı önlemek için fotoğrafı ve yanıtı daha uzun süre saklayabilir.
@@ -51,9 +52,14 @@ function PhotoNotice({ userId }: { userId: string }) {
 export function PhotoIntakeScreen({ account, initialUri, initialFailure, onCancel, onSaved }: {
   account: Account; initialUri?: string; initialFailure?: boolean; onCancel: () => void; onSaved: () => void;
 }) {
-  const [uri, setUri] = useState(initialUri);
+  const [original, setOriginal] = useState(initialUri);
+  const analyzing = useRef(false);
   const draftId = useRef<string | undefined>(undefined);
-  const [analysis, setAnalysis] = useState<PhotoAnalysis>();
+  const [uploadInterrupted, setUploadInterrupted] = useState(false);
+  const [analysis, setAnalysis] = useState<DraftAnalysis>();
+  const [previewLoaded, setPreviewLoaded] = useState(false);
+  const waitingForPreview = !!analysis?.preview && !previewLoaded;
+  const uri = analysis?.preview ?? original;
   const labels = analysis?.status === 'ready' ? analysis.labels : undefined;
   const [edits, setEdits] = useState<GarmentLabels>();
   const corrections = edits && { ...edits, name: edits.name.trim() };
@@ -66,12 +72,15 @@ export function PhotoIntakeScreen({ account, initialUri, initialFailure, onCance
 
   useEffect(() => {
     active.current = true;
-    return () => { active.current = false; };
+    return () => {
+      active.current = false;
+    };
   }, []);
 
   function discard() {
     const id = draftId.current;
     draftId.current = undefined;
+    setUploadInterrupted(false);
     setAnalysis(undefined);
     setEdits(undefined);
     // Offline drafts expire even when the discard request cannot reach the server.
@@ -79,36 +88,43 @@ export function PhotoIntakeScreen({ account, initialUri, initialFailure, onCance
   }
 
   function cancel() {
-    if (sending || confirming.current) return;
+    if (sending || analyzing.current || confirming.current) return;
     discard();
     onCancel();
   }
 
-  function show(next: string) {
+  function show(next?: string) {
     if (!active.current) return;
     discard();
-    setUri(next);
+    setOriginal(next);
   }
 
   async function upload() {
-    if (!uri || busy || sending) return;
+    if (!original || busy || sending || analyzing.current) return;
+    analyzing.current = true;
     setSending(true);
     setError(undefined);
     try {
       const id = draftId.current ??= uuid.v4();
-      await account.run(() => sendDraft(account.session, id, 'analyze', analysis ? undefined : uri), result => {
-        if (active.current && draftId.current === id) setAnalysis(result);
+      await account.run(() => sendDraft(account.session, id, 'analyze', original), result => {
+        if (active.current && draftId.current === id) {
+          setUploadInterrupted(false);
+          setPreviewLoaded(false);
+          setAnalysis(result);
+        }
       });
     } catch {
+      setUploadInterrupted(true);
       setError(uploadFailed);
     } finally {
+      analyzing.current = false;
       setSending(false);
     }
   }
 
   async function confirm() {
     const id = draftId.current;
-    if (!id || !labels || invalid || busy || sending || confirming.current) return;
+    if (!id || !labels || waitingForPreview || invalid || busy || sending || confirming.current) return;
     confirming.current = true;
     setSending(true);
     setError(undefined);
@@ -173,9 +189,21 @@ export function PhotoIntakeScreen({ account, initialUri, initialFailure, onCance
           </View>
           {uri ? (
             <Image key={uri} source={{ uri }} accessibilityLabel="Seçilen fotoğraf" resizeMode="contain"
-              style={[styles.image, labels && styles.preview]} onError={() => { discard(); setUri(undefined); setError(failed); }} />
+              style={[styles.image, labels && styles.preview]}
+              onLoad={() => { if (analysis?.preview) setPreviewLoaded(true); }}
+              onError={() => {
+                if (confirming.current) return;
+                show(analysis?.preview ? original : undefined);
+                setError(failed);
+              }} />
           ) : (
             <Text style={styles.body}>Tek bir kıyafeti iyi ışıkta, tamamı görünecek şekilde fotoğrafla.</Text>
+          )}
+          {uri && !labels && (
+            <Text style={styles.caption}>Analiz et ile arka planı beyaza çevirip kıyafetin özelliklerini buluruz. Kaydetmeden önce sonucu kontrol edebilirsin.</Text>
+          )}
+          {labels && !analysis?.preview && (
+            <Text style={styles.caption}>Arka plan temizlenemedi. Kaydedersen orijinal fotoğraf kullanılacak.</Text>
           )}
           {labels && (
             <>
@@ -198,8 +226,8 @@ export function PhotoIntakeScreen({ account, initialUri, initialFailure, onCance
                 <Text accessibilityRole="alert" style={styles.error}>Harfle başlayan, en fazla 60 karakterlik sade bir ad gir.</Text>
               )}
               {error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
-              <Pressable accessibilityRole="button" disabled={busy || sending || invalid} onPress={() => void confirm()}
-                style={[styles.button, styles.primary, (busy || sending || invalid) && styles.disabled]}>
+              <Pressable accessibilityRole="button" disabled={busy || sending || invalid || waitingForPreview} onPress={() => void confirm()}
+                style={[styles.button, styles.primary, (busy || sending || invalid || waitingForPreview) && styles.disabled]}>
                 <Text style={[styles.label, styles.white]}>{sending ? 'Kaydediliyor…' : 'Dolaba kaydet'}</Text>
               </Pressable>
             </>
@@ -213,13 +241,13 @@ export function PhotoIntakeScreen({ account, initialUri, initialFailure, onCance
           )}
           {uri && !labels && (
             <Pressable accessibilityRole="button" disabled={busy || sending} onPress={() => void upload()}
-              style={styles.button}>
-              <Text style={styles.label}>{sending ? 'Analiz ediliyor…' : analysis || error === uploadFailed ? 'Tekrar dene' : 'Analiz et'}</Text>
+              style={[styles.button, styles.primary]}>
+              <Text style={[styles.label, styles.white]}>{sending ? 'Analiz ediliyor…' : analysis || uploadInterrupted ? 'Tekrar dene' : 'Analiz et'}</Text>
             </Pressable>
           )}
           <Pressable accessibilityRole="button" disabled={busy || sending} onPress={() => void pick('camera')}
-            style={[styles.button, !labels && styles.primary, busy && styles.disabled]}>
-            <Text style={[styles.label, !labels && styles.white]}>{uri ? 'Yeniden çek' : 'Fotoğraf çek'}</Text>
+            style={[styles.button, !labels && !uri && styles.primary, busy && styles.disabled]}>
+            <Text style={[styles.label, !labels && !uri && styles.white]}>{uri ? 'Yeniden çek' : 'Fotoğraf çek'}</Text>
           </Pressable>
           <Pressable accessibilityRole="button" disabled={busy || sending} onPress={() => void pick('gallery')}
             style={[styles.button, busy && styles.disabled]}>

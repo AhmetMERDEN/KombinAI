@@ -2,7 +2,7 @@ import { File } from 'expo-file-system';
 import { ImageManipulator, type ImageRef, SaveFormat } from 'expo-image-manipulator';
 
 const maxEdge = 1600;
-const maxBytes = 5 * 1024 * 1024;
+export const maxBytes = 5 * 1024 * 1024;
 
 // Only inspect the native encoder's JPEG. Drop any APP1 (EXIF/XMP) before the scan.
 function withoutMetadata(bytes: Uint8Array) {
