@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { localPublishableKey, localSecretKey } from '../scripts/local-key.mjs';
 
-export const base = 'http://127.0.0.1:54321';
+export const base = 'http://127.0.0.1:45321';
 export const client = { apikey: localPublishableKey() };
 export const server = { apikey: localSecretKey() };
 

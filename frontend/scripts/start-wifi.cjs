@@ -18,7 +18,7 @@ const result = spawnSync(process.execPath, [
   env: {
     ...process.env,
     REACT_NATIVE_PACKAGER_HOSTNAME: ip,
-    EXPO_PUBLIC_SUPABASE_URL: `http://${ip}:54321`,
+    EXPO_PUBLIC_SUPABASE_URL: `http://${ip}:45321`,
   },
 });
 if (result.error) throw result.error;
