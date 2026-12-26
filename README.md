@@ -32,7 +32,7 @@ React 19.3.0 ve TypeScript kullanır.
 
 Node.js 24 LTS, npm 11 ve Linux konteynerleri çalıştıran Docker Desktop gerekir.
 Docker'ı başlatın. `docker version` çıktısında sunucu sürümünü doğrulayın.
-Yerel API, PostgreSQL, Studio ve Mailpit sırasıyla 54321–54324 portlarını kullanır.
+Yerel API, PostgreSQL, Studio ve Mailpit sırasıyla 45321, 54322, 54323 ve 54324 portlarını kullanır.
 Supabase CLI, backend bağımlılıklarıyla kurulur. Depo kökünde çalıştırın.
 
 ```sh
@@ -60,8 +60,8 @@ Ardından `backend/` içinde ayrı terminalde
 
 | Hedef | Komut | `EXPO_PUBLIC_SUPABASE_URL` |
 | --- | --- | --- |
-| Android Studio emülatörü | `npm run mobile:env -- --android` | `http://10.0.2.2:54321` |
-| iOS Simulator | `npm run mobile:env` | `http://127.0.0.1:54321` |
+| Android Studio emülatörü | `npm run mobile:env -- --android` | `http://10.0.2.2:45321` |
+| iOS Simulator | `npm run mobile:env` | `http://127.0.0.1:45321` |
 
 Komut, adresi ve `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` değerini `frontend/.env.local` dosyasına yazar.
 Mevcut dosyayı değiştirmez. Hedef değiştirirken `EXPO_PUBLIC_SUPABASE_URL`
@@ -269,7 +269,7 @@ terminaldeki kodu okutun. Kodu tekrar göstermek için terminalde `E` tuşuna
 basın. Ağı değiştirirseniz `Ctrl+C` ile durdurup komutu yeniden çalıştırın.
 
 `frontend/scripts/start-wifi.cjs` Wi-Fi bağdaştırıcısının IPv4 adresini
-Expo (8083) ve Supabase (54321) için yalnızca bu oturumda kullanır.
+Expo (8083) ve Supabase (45321) için yalnızca bu oturumda kullanır.
 Emülatör ayarları korunur. Bağdaştırıcı adı farklıysa örneğin
 `npm --prefix frontend run start:wifi -- Ethernet` kullanın.
 Telefonun iki porta da erişebilmesi gerekir. Yerel HTTP bağlantısı

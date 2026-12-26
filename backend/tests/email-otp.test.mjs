@@ -28,7 +28,7 @@ test('Mailpit kayıt ve giriş için bağlantısız, geçerli kod teslim eder', 
   const email = `otp-${crypto.randomUUID()}@example.com`;
 
   async function auth(path, body, expectedStatus = 200) {
-    const response = await fetch(`http://127.0.0.1:54321/auth/v1/${path}`, {
+    const response = await fetch(`http://127.0.0.1:45321/auth/v1/${path}`, {
       method: 'POST',
       headers: { apikey: key, 'Content-Type': 'application/json' },
       body: JSON.stringify({ email, ...body }),

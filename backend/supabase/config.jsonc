@@ -1,7 +1,7 @@
 {
   "$schema": "https://supabase.com/schemas/config/v1.json",
   "project_id": "kombinai",
-  "api": { "enabled": true, "port": 54321 },
+  "api": { "enabled": true, "port": 45321 },
   "db": {
     "port": 54322,
     "major_version": 17,
