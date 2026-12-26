@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 function localStatus() {
   const status = execFileSync(process.execPath, [
     'node_modules/supabase/dist/supabase.js', 'status', '-o', 'json',
-  ], { encoding: 'utf8' });
+  ], { encoding: 'utf8', cwd: new URL('../', import.meta.url) });
   return JSON.parse(status);
 }
 

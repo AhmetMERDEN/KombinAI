@@ -99,6 +99,43 @@ Her yol için tek iş vardır. İstemci kuyruğa erişemez.
 Eklenen, güncellenen veya silinen her parça kendi hesabının `wardrobe_version`
 sayacını bir artırır. Favori değişiklikleri sayacı etkilemez.
 
+## Beyaz zeminli önizleme
+
+Kullanıcı bu işlem için onay verdiğinde `POST /functions/v1/clean-photo`
+isteğine yayımlanabilir anahtarı, oturumun Bearer belirtecini ve
+`X-Photo-Cleanup: white-background` başlığını ekleyin. Analiz onayı geçmez.
+Gövde ham `image/jpeg` olmalıdır. Etkin hesap gerekir. Giriş ve çıkışta
+her kenar en fazla 1.600 piksel, dosya en fazla 5 MiB olabilir.
+Başarıda `200 image/jpeg` ve `Cache-Control: no-store` döner.
+[jpeg-js 0.4.4](https://github.com/jpeg-js/jpeg-js) yalnızca pikselleri
+85 kalitede yeniden kodlar. EXIF ve yorumlar aktarılmaz.
+
+Boş gövde 400, geçersiz oturum 401, eksik onay veya etkin olmayan hesap 403,
+büyük gövde 413, geçersiz biçim veya boyut 415 döndürür. Boş ya da güvenilir
+olmayan maske ve büyük çıktı 422 döndürür. İşleme süresi 5 saniyeyi aşarsa
+işlev ilk kontrol noktasında 504 döndürür. İptal de kontrol noktalarında
+işlenir. Eşzamanlı JPEG açma ve kodlama adımları ortasında kesilemez.
+Hata durumunda kullanıcı orijinal fotoğrafla devam edebilir.
+
+### Maske seçimi ve veri kullanımı
+
+Sentetik koyu tişörtte genel renk eşiği, zemin rengindeki göğüs baskısını
+da arka plan saydı. Sol üst köşeye bağlı pikselleri seçen yerel yöntem
+hem 96×96 hem 1600×96 örnekte baskıyı korudu. Her RGB kanalında en fazla
+32 birim fark kabul edilir. Dört köşe aynı zemine bağlanmalı ve görüntünün
+en az %1'i ön planda kalmalıdır. Düz, giysiyle kontrastlı zemin kullanın.
+Desenli zeminler veya yoğun gölgeler hatalı önizleme üretebilir.
+
+Harici maskeleme bütçesi 0 TL. Ücret üst sınırı, eğitim dahil veri kullanımı
+ve silme kanıtı doğrulanmış bir dış sağlayıcı yok. Harici işlem kapalıdır.
+İşlev fotoğrafı başka bir servise göndermez, taslak veya Storage nesnesi
+oluşturmaz. İstek bitince geçici tamponlar çöp toplama için serbest kalır.
+Bu, belleğin anında sıfırlandığı anlamına gelmez.
+
+Yerel Supabase açıkken depo kökünde `node --test backend/tests/clean-photo.test.mjs`
+çalıştırın. Testler sentetik JPEG üretir, EXIF, renk ve sınırları denetler,
+ayrıca test hesabının taslak ve Storage listelerinin boş kaldığını doğrular.
+
 ## Fotoğraf taslağı
 
 Mobil istemci `POST /functions/v1/photo-intake?action=analyze&draftId=<UUIDv4>`
