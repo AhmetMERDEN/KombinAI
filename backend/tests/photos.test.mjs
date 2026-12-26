@@ -13,6 +13,8 @@ test('otomatik temizleme için kaynak ve Gemini onayı gerekir, kota dolunca fot
   const endpoint = `${base}/functions/v1/photo-intake?action=analyze&draftId=${id}`;
   const headers = { ...owner.headers, 'Content-Type': 'image/jpeg', 'X-Photo-Cleanup': 'segment' };
   assert.equal((await fetch(endpoint, { method: 'POST', headers, body: jpeg })).status, 403);
+  headers['X-Photo-Cleanup'] = 'catalog';
+  assert.equal((await fetch(endpoint, { method: 'POST', headers, body: jpeg })).status, 403);
   headers['X-Photo-Analysis'] = 'gemini';
   assert.equal((await fetch(endpoint, { method: 'POST', headers })).status, 400);
   await api('/rest/v1/photo_analysis_limits', server, 'POST', {

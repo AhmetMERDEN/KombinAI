@@ -162,11 +162,21 @@ büyük gövde 413, geçersiz JPEG 415 ve geçici servis hatası 503 döndürür
 
 ## Fotoğraf analizi
 
-Mobil istemci `X-Photo-Analysis: gemini` ve `X-Photo-Cleanup: segment` başlıklarını
+Mobil istemci `X-Photo-Analysis: gemini` ve `X-Photo-Cleanup: catalog` başlıklarını
 birlikte gönderir. Bu modda her analiz denemesi aynı taslak kimliğini ve ilk
 JPEG'i gerektirir. Sunucu oturum ve kota kontrolünden sonra aynı fotoğrafı
 EXIF olmadan Gemini'ye ve yerel segmentasyon servisine paralel gönderir.
 Bu sayede maske hatası renk veya tür tahminini etkilemez.
+
+Eski `segment` modu beyaz zemini korur. `catalog` modunda sunucu kesimi 3:4
+açık gri bir zemine ortalar. Etiketleme başarılı olursa
+[Gemini 3.1 Flash Image](https://ai.google.dev/gemini-api/docs/image-generation)
+bu kesimden aynı parçayı düzgün serilmiş hâlde üretmeyi dener. Sunucu PNG
+veya JPEG çıktısını boyut kontrolünden geçirip JPEG olarak yeniden kodlar.
+Gemini 3.5 Flash-Lite orijinal ve aday görselde şekil, renk, ayrıntı ve sunumu
+denetler. Dört sonuç da olumluysa aday kabul edilir. Aksi hâlde veya kota,
+zaman aşımı ya da servis hatasında yerel kesim korunur. Model eşleşmesi
+kesinlik sağlamaz. Kullanıcı kaydetmeden önce görseli kontrol etmelidir.
 
 Başarılı analizde Storage'a yalnızca onaya sunulan JPEG yazılır. Temizlenmişse
 yanıtta aynı baytlar base64 kodlu `preview` olarak yer alır. Temizleme 15 saniyeyi
@@ -184,15 +194,24 @@ Docker imajı model ağırlıklarını derleme sırasında indirip SHA-256 özet
 doğrular. Çalışırken fotoğrafları diske yazmaz ve ana bilgisayara port açmaz.
 Servis [U²-Net](https://github.com/xuebinqin/U-2-Net) ile orijinal ve
 yatay çevrilmiş görüntüden iki maske çıkarır. Maskelerin ayrıştığı yerlerde
-renk dağılımını kullanır. Beyaz zemin üzerine orijinal pikselleri yerleştirir.
+renk dağılımını kullanır. Mağaza modunda büyük farklarda üçüncü açıyla maskeyi denetler.
 Benzer renkli zeminlerde, gölgelerde ve kadraj dışına taşan kollarda kesim
 hataları olabilir. Kaydetmeden önce önizlemeyi kontrol edin.
 Edge işlevi servise sadece özel Docker ağı üzerinden erişir. Bulut kurulumu
 için aynı özel ağ erişimini ayrıca sağlamak gerekir.
 
 `npm run test:intake:live` yerel Supabase ve anahtarla çalışan Edge işlevi
-üzerinden üç IMG örneğini işler. Üç ücretli Gemini isteği yapabilir.
+üzerinden üç IMG örneğini işler. En fazla dokuz ücretli Gemini isteği yapabilir.
 Önizlemeyi, aynı taslağın tekrarını, çift onayı ve kaydedilen JPEG'i doğrular.
+
+Yerel kesime dönüşü test hatası olarak görmek için PowerShell'de
+`$env:REQUIRE_CATALOG_GENERATION='1'` ayarlayın. Üretim kotası gerekir.
+Ayrıca her önizlemeyi hem kaynak hem farklı kıyafetle sınamak için
+`$env:VERIFY_CATALOG_PAIRS='1'` ile
+`node --env-file=supabase/functions/.env.local --test tests/intake.live.mjs`
+çalıştırın. Bu seçenek altı ek model çağrısı yapabilir. Testten sonra
+`Remove-Item Env:VERIFY_CATALOG_PAIRS,Env:REQUIRE_CATALOG_GENERATION -ErrorAction SilentlyContinue`
+ile seçenekleri kapatın.
 
 ### Gemini yapılandırması
 

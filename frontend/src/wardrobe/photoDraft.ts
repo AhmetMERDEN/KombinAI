@@ -26,7 +26,7 @@ export async function sendDraft(session: Session, draftId: string, action: 'anal
       headers: {
         apikey: key, Authorization: `Bearer ${session.accessToken}`,
         'Content-Type': action === 'confirm' ? 'application/json' : 'image/jpeg',
-        ...(action === 'analyze' && { 'X-Photo-Analysis': 'gemini', 'X-Photo-Cleanup': 'segment' }),
+        ...(action === 'analyze' && { 'X-Photo-Analysis': 'gemini', 'X-Photo-Cleanup': 'catalog' }),
       },
       body: typeof payload === 'string'
         ? toByteArray(payload.slice('data:image/jpeg;base64,'.length)).buffer as ArrayBuffer

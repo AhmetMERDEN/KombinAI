@@ -1,6 +1,8 @@
 import jpeg from 'npm:jpeg-js@0.4.4';
 import { Buffer } from 'node:buffer';
 import { isAnalysisOutput, type PhotoAnalysis } from '../_shared/domain.ts';
+import { catalogPhoto } from '../_shared/catalog.ts';
+import { modelTimeoutMs } from '../_shared/modelTimeout.ts';
 import { analyzePhoto } from '../_shared/model.ts';
 import { authenticate, readBody, readJson, reject } from '../_shared/request.ts';
 
@@ -39,10 +41,10 @@ async function hash(bytes: Uint8Array) {
   return btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))));
 }
 
-async function segment(source: Uint8Array, signal: AbortSignal) {
+async function processImage(source: Uint8Array, signal: AbortSignal, action: 'segment' | 'flat-lay' | 'catalog') {
   try {
-    const response = await fetch('http://kombinai-segmenter:8080/segment', {
-      method: 'POST', body: source, headers: { 'Content-Type': 'image/jpeg' },
+    const response = await fetch(`http://kombinai-segmenter:8080/${action}`, {
+      method: 'POST', body: source, headers: { 'Content-Type': action === 'catalog' ? 'application/octet-stream' : 'image/jpeg' },
       redirect: 'error', signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),
     });
     const size = Number(response.headers.get('content-length'));
@@ -77,7 +79,8 @@ Deno.serve(async request => {
       });
     }
     if (action !== 'analyze' && action !== 'discard') return reject(400);
-    const cleanup = action === 'analyze' && request.headers.get('X-Photo-Cleanup') === 'segment';
+    const mode = request.headers.get('X-Photo-Cleanup');
+    const cleanup = action === 'analyze' && (mode === 'segment' || mode === 'catalog');
     if (cleanup && request.headers.get('X-Photo-Analysis') !== 'gemini') return reject(403);
     let photo = action === 'analyze' ? await readPhoto(request) : null;
     if (cleanup && !photo) return reject(400);
@@ -155,16 +158,21 @@ Deno.serve(async request => {
     if (quotaError) throw reject(503);
     if (allowed !== true) return await analysisResponse({ status: 'rate_limited' });
     const source = jpeg.encode(photo.pixels, 85).data;
+    const signal = AbortSignal.any([request.signal, AbortSignal.timeout(modelTimeoutMs)]);
+    const key = Deno.env.get('GEMINI_API_KEY');
     const [result, cleaned] = await Promise.all([
-      analyzePhoto(source, Deno.env.get('GEMINI_API_KEY')),
-      cleanup && !draft.uploaded ? segment(source, request.signal) : null,
+      analyzePhoto(source, key),
+      cleanup && !draft.uploaded ? processImage(source, signal, mode === 'catalog' ? 'flat-lay' : 'segment') : null,
     ]);
     let saved;
     if (cleanup && !draft.uploaded) {
       if (result.status !== 'ready') return await analysisResponse(result);
+      const preview = cleaned && mode === 'catalog'
+        ? await catalogPhoto(source, cleaned, key, signal, (bytes, deadline) => processImage(bytes, deadline, 'catalog'))
+        : cleaned;
       // Bind retries to the original digest, but store only the reviewed image.
       await intake('reserve');
-      saved = await upload(cleaned ?? photo.bytes);
+      saved = await upload(preview ?? photo.bytes);
     }
     // Discard, expiry or account closure can happen during the model call.
     const { data: recorded, error: recordError } = await server.rpc('record_photo_analysis', {
