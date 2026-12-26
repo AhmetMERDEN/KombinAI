@@ -1,0 +1,12 @@
+services:
+  kombinai-segmenter:
+    build: ./segmenter
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 1500m
+    networks: [supabase]
+networks:
+  supabase:
+    external: true
+    name: supabase_network_kombinai

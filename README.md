@@ -30,7 +30,7 @@ React 19.3.0 ve TypeScript kullanır.
 
 ## Yerel Supabase ve Mailpit
 
-Node.js 24 LTS, npm 11 ve Linux konteynerleri çalıştıran Docker Desktop gerekir.
+Node.js 24 LTS, npm 11 ve Docker Compose v2 içeren, Linux konteynerleri çalıştıran Docker Desktop gerekir.
 Docker'ı başlatın. `docker version` çıktısında sunucu sürümünü doğrulayın.
 Yerel API, PostgreSQL, Studio ve Mailpit sırasıyla 45321, 54322, 54323 ve 54324 portlarını kullanır.
 Supabase CLI, backend bağımlılıklarıyla kurulur. Depo kökünde çalıştırın.
@@ -42,6 +42,8 @@ npm start
 npm run db:migrate
 ```
 
+İlk açılışta Docker, [arka plan modelini](backend/segmenter/server.py) de indirir.
+Supabase zaten çalışıyorsa `backend/` içinde `npm run segmenter` ile bu servisi başlatın.
 İlk açılışta CLI Docker imajlarını indirir ve PostgreSQL 17 veritabanını
 hazırlar. `db:migrate` bekleyen migration'ları mevcut yerel verileri koruyarak uygular.
 [Mailpit](http://127.0.0.1:54324) gelen kutusunu bilgisayarda açın.
@@ -194,9 +196,11 @@ dolapta kalmalıdır. Yeni listeyi onaylayabilir veya **Vazgeç** ile dönebilir
 
 **Dolabım** ekranında alt menünün ortasındaki **+** (Parça ekle) ile [fotoğraf ekranını](frontend/src/wardrobe/PhotoIntakeScreen.tsx)
 açın. İlk kullanımda analiz ve saklama açıklaması görünür. **Anladım** seçimi
-cihazda hesap başına tutulur. Önizleme cihazda kalır. **Analiz et** fotoğrafı
-özel alana yükler ve sunucuda [Google Gemini analizini](backend/README.md#fotoğraf-analizi)
-başlatır. Başarılı sonuçta ad, kategori, renk ve tür otomatik görünür.
+cihazda hesap başına tutulur. Önizleme cihazda kalır. **Analiz et** ile
+sunucu arka planı beyaza çevirirken [Gemini](backend/README.md#fotoğraf-analizi)
+orijinalden ad, kategori, renk ve tür önerir. Kaydetmeden önce fotoğrafı ve
+özellikleri kontrol edin. Temizleme başarısız olursa uygulama uyarı gösterir
+ve onayınıza orijinali sunar.
 Sunucuda model anahtarı yoksa analiz tamamlanamaz. **Tekrar dene** aynı
 taslağı kullanır. **Vazgeç**, Android geri tuşu veya yeni bir seçim
 taslağı bırakma isteği gönderir. Çevrimdışıyken sunucudaki taslağın erişimi

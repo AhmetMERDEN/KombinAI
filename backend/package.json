@@ -2,13 +2,15 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "start": "supabase start",
-    "stop": "supabase stop",
+    "start": "supabase start && npm run segmenter",
+    "segmenter": "docker compose -p kombinai-photo up -d --build",
+    "stop": "docker compose -p kombinai-photo down && supabase stop",
     "mobile:env": "node scripts/mobile-env.mjs",
     "db:migrate": "supabase migration up",
     "db:lint": "supabase db lint --schema public --fail-on warning",
     "test:db": "supabase test db",
     "test:model:live": "node --env-file-if-exists=supabase/functions/.env.local --test tests/model.live.mjs",
+    "test:intake:live": "node --test tests/intake.live.mjs",
     "test": "node --test tests/*.test.mjs"
   },
   "devDependencies": {

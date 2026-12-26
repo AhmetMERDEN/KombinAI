@@ -1,4 +1,5 @@
 import jpeg from 'npm:jpeg-js@0.4.4';
+import { Buffer } from 'node:buffer';
 import { isAnalysisOutput, type PhotoAnalysis } from '../_shared/domain.ts';
 import { analyzePhoto } from '../_shared/model.ts';
 import { authenticate, readBody, readJson, reject } from '../_shared/request.ts';
@@ -38,6 +39,23 @@ async function hash(bytes: Uint8Array) {
   return btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))));
 }
 
+async function segment(source: Uint8Array, signal: AbortSignal) {
+  try {
+    const response = await fetch('http://kombinai-segmenter:8080/segment', {
+      method: 'POST', body: source, headers: { 'Content-Type': 'image/jpeg' },
+      redirect: 'error', signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),
+    });
+    const size = Number(response.headers.get('content-length'));
+    if (!response.ok || response.headers.get('content-type') !== 'image/jpeg' ||
+        !(size > 0 && size <= limit)) return null;
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    return bytes.length === size ? decodePhoto(bytes).bytes : null;
+  } catch {
+    // The user can still review and confirm the original when segmentation is unavailable.
+    return null;
+  }
+}
+
 Deno.serve(async request => {
   try {
     if (request.method !== 'POST') return reject(405);
@@ -59,7 +77,10 @@ Deno.serve(async request => {
       });
     }
     if (action !== 'analyze' && action !== 'discard') return reject(400);
+    const cleanup = action === 'analyze' && request.headers.get('X-Photo-Cleanup') === 'segment';
+    if (cleanup && request.headers.get('X-Photo-Analysis') !== 'gemini') return reject(403);
     let photo = action === 'analyze' ? await readPhoto(request) : null;
+    if (cleanup && !photo) return reject(400);
     const digest = photo && await hash(photo.bytes);
 
     async function intake(operation: string, contentHash = digest) {
@@ -80,21 +101,35 @@ Deno.serve(async request => {
     }
 
     const draft = await intake('reserve');
-    if (photo && !draft.uploaded) {
-      const { error } = await bucket.upload(draft.path, photo.bytes, { contentType: 'image/jpeg', upsert: false });
+    async function storedBytes() {
+      const { data, error } = await bucket.download(draft.path);
+      if (error || !data) throw reject(503);
+      return new Uint8Array(await data.arrayBuffer());
+    }
+
+    async function upload(bytes: Uint8Array) {
+      const { error } = await bucket.upload(draft.path, bytes, { contentType: 'image/jpeg', upsert: false });
       if (error) {
         // A concurrent request or a lost response can leave the object already stored.
-        const { data } = await bucket.download(draft.path);
-        if (!data || await hash(new Uint8Array(await data.arrayBuffer())) !== digest) throw error;
+        const stored = await storedBytes();
+        if (!cleanup && await hash(stored) !== digest) throw error;
+        bytes = stored;
       }
       await intake('complete');
+      return bytes;
     }
+    if (photo && !draft.uploaded && !cleanup) await upload(photo.bytes);
     // Older clients did not disclose sending photos to Gemini.
     if (request.headers.get('X-Photo-Analysis') !== 'gemini') {
       return Response.json({ draftId, status: 'uploaded', expiresAt: draft.expiresAt });
     }
-    function analysisResponse(result: PhotoAnalysis) {
-      return Response.json({ draftId, ...result, expiresAt: draft.expiresAt }, {
+    async function analysisResponse(result: PhotoAnalysis, saved?: Uint8Array) {
+      let preview;
+      if (cleanup && result.status === 'ready') {
+        const bytes = saved ?? await storedBytes();
+        if (await hash(bytes) !== digest) preview = Buffer.from(bytes).toString('base64');
+      }
+      return Response.json({ draftId, ...result, preview, expiresAt: draft.expiresAt }, {
         headers: { 'Cache-Control': 'no-store' },
       });
     }
@@ -114,21 +149,29 @@ Deno.serve(async request => {
       if (cached) return cached;
     }
     if (!photo) {
-      const { data, error } = await bucket.download(draft.path);
-      if (error || !data) throw reject(503);
-      photo = decodePhoto(new Uint8Array(await data.arrayBuffer()));
+      photo = decodePhoto(await storedBytes());
     }
     const { data: allowed, error: quotaError } = await server.rpc('take_photo_analysis', { owner_id: user.id });
     if (quotaError) throw reject(503);
-    const result: PhotoAnalysis = allowed === true
-      ? await analyzePhoto(jpeg.encode(photo.pixels, 85).data, Deno.env.get('GEMINI_API_KEY'))
-      : { status: 'rate_limited' };
+    if (allowed !== true) return await analysisResponse({ status: 'rate_limited' });
+    const source = jpeg.encode(photo.pixels, 85).data;
+    const [result, cleaned] = await Promise.all([
+      analyzePhoto(source, Deno.env.get('GEMINI_API_KEY')),
+      cleanup && !draft.uploaded ? segment(source, request.signal) : null,
+    ]);
+    let saved;
+    if (cleanup && !draft.uploaded) {
+      if (result.status !== 'ready') return await analysisResponse(result);
+      // Bind retries to the original digest, but store only the reviewed image.
+      await intake('reserve');
+      saved = await upload(cleaned ?? photo.bytes);
+    }
     // Discard, expiry or account closure can happen during the model call.
     const { data: recorded, error: recordError } = await server.rpc('record_photo_analysis', {
       owner_id: user.id, draft_id: draftId, labels: result.status === 'ready' ? result.labels : null,
     });
     if (recordError) throw recordError;
-    if (recorded) return analysisResponse(result);
+    if (recorded) return await analysisResponse(result, saved);
     await intake('reserve', null);
     return await readyCard() ?? reject(404);
   } catch (error) {

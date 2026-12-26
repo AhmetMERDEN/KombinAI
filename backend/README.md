@@ -162,6 +162,40 @@ büyük gövde 413, geçersiz JPEG 415 ve geçici servis hatası 503 döndürür
 
 ## Fotoğraf analizi
 
+Mobil istemci `X-Photo-Analysis: gemini` ve `X-Photo-Cleanup: segment` başlıklarını
+birlikte gönderir. Bu modda her analiz denemesi aynı taslak kimliğini ve ilk
+JPEG'i gerektirir. Sunucu oturum ve kota kontrolünden sonra aynı fotoğrafı
+EXIF olmadan Gemini'ye ve yerel segmentasyon servisine paralel gönderir.
+Bu sayede maske hatası renk veya tür tahminini etkilemez.
+
+Başarılı analizde Storage'a yalnızca onaya sunulan JPEG yazılır. Temizlenmişse
+yanıtta aynı baytlar base64 kodlu `preview` olarak yer alır. Temizleme 15 saniyeyi
+aşarsa, servis yoksa veya maske reddedilirse orijinal saklanır ve `preview`
+gelmez. İstemci onaydan önce kullanıcıyı uyarır. Taslak özeti ilk yüklemenin
+baytlarına bağlıdır. Hazır taslak yeniden istendiğinde sunucu kayıtlı görüntüyü
+döndürür. Yeni bir model çağrısı veya ikinci bir dosya oluşturmaz.
+
+### Yerel segmentasyon
+
+`npm start` Supabase açıldıktan sonra [Compose](compose.yaml) ile
+[segmentasyon servisini](segmenter/server.py) başlatır. Supabase zaten açıksa
+`npm run segmenter` yeterlidir. `npm stop` ikisini de durdurur.
+Docker imajı model ağırlıklarını derleme sırasında indirip SHA-256 özetini
+doğrular. Çalışırken fotoğrafları diske yazmaz ve ana bilgisayara port açmaz.
+Servis [U²-Net](https://github.com/xuebinqin/U-2-Net) ile orijinal ve
+yatay çevrilmiş görüntüden iki maske çıkarır. Maskelerin ayrıştığı yerlerde
+renk dağılımını kullanır. Beyaz zemin üzerine orijinal pikselleri yerleştirir.
+Benzer renkli zeminlerde, gölgelerde ve kadraj dışına taşan kollarda kesim
+hataları olabilir. Kaydetmeden önce önizlemeyi kontrol edin.
+Edge işlevi servise sadece özel Docker ağı üzerinden erişir. Bulut kurulumu
+için aynı özel ağ erişimini ayrıca sağlamak gerekir.
+
+`npm run test:intake:live` yerel Supabase ve anahtarla çalışan Edge işlevi
+üzerinden üç IMG örneğini işler. Üç ücretli Gemini isteği yapabilir.
+Önizlemeyi, aynı taslağın tekrarını, çift onayı ve kaydedilen JPEG'i doğrular.
+
+### Gemini yapılandırması
+
 Yerel model denemesi için `backend/` içinde, Git'in yok saydığı
 `supabase/functions/.env.local` dosyasına yalnızca sunucuda kullanılacak
 `GEMINI_API_KEY` değerini ekleyin. [Google AI Studio anahtarını](https://ai.google.dev/gemini-api/docs/api-key)

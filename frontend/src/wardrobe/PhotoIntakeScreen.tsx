@@ -5,16 +5,14 @@ import * as storage from 'expo-secure-store';
 import { useEffect, useRef, useState } from 'react';
 import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { isAnalysisOutput, type GarmentLabels, type PhotoAnalysis } from '../../../backend/supabase/functions/_shared/domain';
+import { isAnalysisOutput, type GarmentLabels } from '../../../backend/supabase/functions/_shared/domain';
 import type { Account } from '../../session';
-import { requestCleanPhoto } from './cleanPhoto';
 import { categoryNames, colorNames, GarmentFields, subtypeNames } from './GarmentEditor';
-import { DraftUnavailable, sendDraft } from './photoDraft';
+import { type DraftAnalysis, DraftUnavailable, sendDraft } from './photoDraft';
 import { pickPhoto } from './photoPicker';
 
 const failed = 'Fotoğraf açılamadı. Tekrar çek veya başka bir fotoğraf seç.';
 const uploadFailed = 'Taslak yüklenemedi. Tekrar dene veya başka bir fotoğraf seç.';
-const cleanFailed = 'Arka plan temizlenemedi. Orijinal fotoğrafla devam edebilirsin.';
 const analysisErrors = {
   invalid_category: 'Geçerli bir kategori bulunamadı. Tekrar dene veya başka bir fotoğraf seç.',
   needs_retake: 'Tek bir parça net görünmüyor. Daha aydınlık bir yerde yeniden çek veya tekrar dene.',
@@ -23,7 +21,7 @@ const analysisErrors = {
 };
 
 function PhotoNotice({ userId }: { userId: string }) {
-  const key = `kombinai.photoNotice.v4.${userId}`;
+  const key = `kombinai.photoNotice.v5.${userId}`;
   const [visible, setVisible] = useState(true);
 
   useEffect(() => {
@@ -35,6 +33,7 @@ function PhotoNotice({ userId }: { userId: string }) {
     <View style={styles.notice}>
       <Text style={styles.body}>
         Analiz et seçeneğiyle fotoğrafın Google Gemini’ye gönderilir. Yapay zekâ kıyafetin adını, kategorisini, rengini ve türünü önerir.
+        KombinAI sunucusundaki model arka planı beyaza çevirir.
         Yalnızca kıyafeti gösteren, yüz veya kişisel bilgi içermeyen bir fotoğraf seç.
         Kaydetmediğin fotoğraf KombinAI’da 24 saat taslak olarak saklanır. Kaydettiğin fotoğrafı yalnızca sen dolabında görebilirsin.
         Google, kötüye kullanımı önlemek için fotoğrafı ve yanıtı daha uzun süre saklayabilir.
@@ -54,14 +53,13 @@ export function PhotoIntakeScreen({ account, initialUri, initialFailure, onCance
   account: Account; initialUri?: string; initialFailure?: boolean; onCancel: () => void; onSaved: () => void;
 }) {
   const [original, setOriginal] = useState(initialUri);
-  const [cleaned, setCleaned] = useState<string>();
-  const [useCleaned, setUseCleaned] = useState(false);
-  const uri = useCleaned ? cleaned : original;
-  const cleaning = useRef<AbortController | null>(null);
   const analyzing = useRef(false);
   const draftId = useRef<string | undefined>(undefined);
   const [uploadInterrupted, setUploadInterrupted] = useState(false);
-  const [analysis, setAnalysis] = useState<PhotoAnalysis>();
+  const [analysis, setAnalysis] = useState<DraftAnalysis>();
+  const [previewLoaded, setPreviewLoaded] = useState(false);
+  const waitingForPreview = !!analysis?.preview && !previewLoaded;
+  const uri = analysis?.preview ?? original;
   const labels = analysis?.status === 'ready' ? analysis.labels : undefined;
   const [edits, setEdits] = useState<GarmentLabels>();
   const corrections = edits && { ...edits, name: edits.name.trim() };
@@ -76,7 +74,6 @@ export function PhotoIntakeScreen({ account, initialUri, initialFailure, onCance
     active.current = true;
     return () => {
       active.current = false;
-      cleaning.current?.abort();
     };
   }, []);
 
@@ -92,48 +89,27 @@ export function PhotoIntakeScreen({ account, initialUri, initialFailure, onCance
 
   function cancel() {
     if (sending || analyzing.current || confirming.current) return;
-    cleaning.current?.abort();
     discard();
     onCancel();
   }
 
   function show(next?: string) {
     if (!active.current) return;
-    cleaning.current?.abort();
     discard();
     setOriginal(next);
-    setCleaned(undefined);
-    setUseCleaned(false);
-  }
-
-  async function clean() {
-    if (!original || busy || sending || cleaning.current || draftId.current) return;
-    const controller = new AbortController();
-    cleaning.current = controller;
-    setBusy(true);
-    setError(undefined);
-    try {
-      await account.run(() => requestCleanPhoto(account.session, original, controller.signal), result => {
-        if (controller.signal.aborted) return;
-        if (result) setCleaned(result);
-        else setError(cleanFailed);
-      });
-    } finally {
-      cleaning.current = null;
-      setBusy(false);
-    }
   }
 
   async function upload() {
-    if (!uri || busy || sending || cleaning.current || analyzing.current) return;
+    if (!original || busy || sending || analyzing.current) return;
     analyzing.current = true;
     setSending(true);
     setError(undefined);
     try {
       const id = draftId.current ??= uuid.v4();
-      await account.run(() => sendDraft(account.session, id, 'analyze', analysis ? undefined : uri), result => {
+      await account.run(() => sendDraft(account.session, id, 'analyze', original), result => {
         if (active.current && draftId.current === id) {
           setUploadInterrupted(false);
+          setPreviewLoaded(false);
           setAnalysis(result);
         }
       });
@@ -148,7 +124,7 @@ export function PhotoIntakeScreen({ account, initialUri, initialFailure, onCance
 
   async function confirm() {
     const id = draftId.current;
-    if (!id || !labels || invalid || busy || sending || confirming.current) return;
+    if (!id || !labels || waitingForPreview || invalid || busy || sending || confirming.current) return;
     confirming.current = true;
     setSending(true);
     setError(undefined);
@@ -213,39 +189,21 @@ export function PhotoIntakeScreen({ account, initialUri, initialFailure, onCance
           </View>
           {uri ? (
             <Image key={uri} source={{ uri }} accessibilityLabel="Seçilen fotoğraf" resizeMode="contain"
-              style={[styles.image, labels && styles.preview]} onError={() => {
-                show(useCleaned ? original : undefined);
-                setError(useCleaned ? cleanFailed : failed);
+              style={[styles.image, labels && styles.preview]}
+              onLoad={() => { if (analysis?.preview) setPreviewLoaded(true); }}
+              onError={() => {
+                if (confirming.current) return;
+                show(analysis?.preview ? original : undefined);
+                setError(failed);
               }} />
           ) : (
             <Text style={styles.body}>Tek bir kıyafeti iyi ışıkta, tamamı görünecek şekilde fotoğrafla.</Text>
           )}
-          {uri && !analysis && !sending && !uploadInterrupted && (
-            cleaned ? (
-              <View style={styles.choices}>
-                {['Orijinal', 'Temizlenmiş'].map((name, index) => {
-                  const selected = useCleaned === (index === 1);
-                  return (
-                    <Pressable key={name} accessibilityRole="button" accessibilityState={{ selected }}
-                      disabled={busy} onPress={() => setUseCleaned(index === 1)}
-                      style={[styles.button, styles.choice, selected && styles.primary]}>
-                      <Text style={[styles.label, selected && styles.white]}>{name}</Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            ) : (
-              <>
-                <Text style={styles.caption}>
-                  İstersen fotoğrafı KombinAI sunucusuna gönderip arka planı beyaz yapabilirsin.
-                  Bu işlem fotoğrafı kaydetmez. Analiz için orijinali veya temizlenmiş sürümü seçebilirsin.
-                </Text>
-                <Pressable accessibilityRole="button" disabled={busy} onPress={() => void clean()}
-                  style={[styles.button, busy && styles.disabled]}>
-                  <Text style={styles.label}>{busy ? 'İşleniyor…' : 'Arka planı temizle'}</Text>
-                </Pressable>
-              </>
-            )
+          {uri && !labels && (
+            <Text style={styles.caption}>Analiz et ile arka planı beyaza çevirip kıyafetin özelliklerini buluruz. Kaydetmeden önce sonucu kontrol edebilirsin.</Text>
+          )}
+          {labels && !analysis?.preview && (
+            <Text style={styles.caption}>Arka plan temizlenemedi. Kaydedersen orijinal fotoğraf kullanılacak.</Text>
           )}
           {labels && (
             <>
@@ -268,8 +226,8 @@ export function PhotoIntakeScreen({ account, initialUri, initialFailure, onCance
                 <Text accessibilityRole="alert" style={styles.error}>Harfle başlayan, en fazla 60 karakterlik sade bir ad gir.</Text>
               )}
               {error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
-              <Pressable accessibilityRole="button" disabled={busy || sending || invalid} onPress={() => void confirm()}
-                style={[styles.button, styles.primary, (busy || sending || invalid) && styles.disabled]}>
+              <Pressable accessibilityRole="button" disabled={busy || sending || invalid || waitingForPreview} onPress={() => void confirm()}
+                style={[styles.button, styles.primary, (busy || sending || invalid || waitingForPreview) && styles.disabled]}>
                 <Text style={[styles.label, styles.white]}>{sending ? 'Kaydediliyor…' : 'Dolaba kaydet'}</Text>
               </Pressable>
             </>
@@ -283,13 +241,13 @@ export function PhotoIntakeScreen({ account, initialUri, initialFailure, onCance
           )}
           {uri && !labels && (
             <Pressable accessibilityRole="button" disabled={busy || sending} onPress={() => void upload()}
-              style={styles.button}>
-              <Text style={styles.label}>{sending ? 'Analiz ediliyor…' : analysis || uploadInterrupted ? 'Tekrar dene' : 'Analiz et'}</Text>
+              style={[styles.button, styles.primary]}>
+              <Text style={[styles.label, styles.white]}>{sending ? 'Analiz ediliyor…' : analysis || uploadInterrupted ? 'Tekrar dene' : 'Analiz et'}</Text>
             </Pressable>
           )}
           <Pressable accessibilityRole="button" disabled={busy || sending} onPress={() => void pick('camera')}
-            style={[styles.button, !labels && styles.primary, busy && styles.disabled]}>
-            <Text style={[styles.label, !labels && styles.white]}>{uri ? 'Yeniden çek' : 'Fotoğraf çek'}</Text>
+            style={[styles.button, !labels && !uri && styles.primary, busy && styles.disabled]}>
+            <Text style={[styles.label, !labels && !uri && styles.white]}>{uri ? 'Yeniden çek' : 'Fotoğraf çek'}</Text>
           </Pressable>
           <Pressable accessibilityRole="button" disabled={busy || sending} onPress={() => void pick('gallery')}
             style={[styles.button, busy && styles.disabled]}>
@@ -305,8 +263,6 @@ const styles = StyleSheet.create({
   page: { flexGrow: 1, alignItems: 'center', paddingVertical: 52, paddingHorizontal: 16, backgroundColor: palette.surface },
   content: { width: '100%', maxWidth: 480, gap: 16 },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  choices: { flexDirection: 'row', gap: 10 },
-  choice: { flex: 1 },
   title: { fontSize: 32, fontFamily: font.display, color: palette.ink },
   body: { fontFamily: font.body, fontSize: 16, lineHeight: 24, color: palette.ink },
   caption: { fontFamily: font.body, fontSize: 15, lineHeight: 21, color: palette.muted },

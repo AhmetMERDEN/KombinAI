@@ -7,6 +7,23 @@ const objects = '/storage/v1/object';
 const bucket = 'wardrobe-photos';
 const jpeg = readFileSync(new URL('./sample.jpg', import.meta.url));
 
+test('otomatik temizleme için kaynak ve Gemini onayı gerekir, kota dolunca fotoğraf kaydetmez', async t => {
+  const owner = await createAccount(t);
+  const id = crypto.randomUUID();
+  const endpoint = `${base}/functions/v1/photo-intake?action=analyze&draftId=${id}`;
+  const headers = { ...owner.headers, 'Content-Type': 'image/jpeg', 'X-Photo-Cleanup': 'segment' };
+  assert.equal((await fetch(endpoint, { method: 'POST', headers, body: jpeg })).status, 403);
+  headers['X-Photo-Analysis'] = 'gemini';
+  assert.equal((await fetch(endpoint, { method: 'POST', headers })).status, 400);
+  await api('/rest/v1/photo_analysis_limits', server, 'POST', {
+    account_id: owner.id, attempts: Array(20).fill(new Date().toISOString()),
+  });
+  const response = await fetch(endpoint, { method: 'POST', headers, body: jpeg });
+  assert.equal((await response.json()).status, 'rate_limited');
+  const [draft] = await api('/rest/v1/photo_drafts?id=eq.' + id, server);
+  assert.equal(draft.uploaded, false);
+});
+
 test('taslak yüklemesi tekil, hesaba bağlı ve bırakılana kadar tekrar edilebilir', async t => {
   const owner = await createAccount(t);
   const other = await createAccount(t);

@@ -2,17 +2,19 @@ import { toByteArray } from 'base64-js';
 
 import { isAnalysisOutput, type GarmentLabels, type PhotoAnalysis } from '../../../backend/supabase/functions/_shared/domain';
 import { modelRequestTimeoutMs } from '../../../backend/supabase/functions/_shared/modelTimeout';
+import { maxBytes } from './preparePhoto';
 import type { Session } from '../../auth';
 import { key, url } from '../../supabaseConfig';
 
 export class DraftUnavailable extends Error {}
+export type DraftAnalysis = PhotoAnalysis & { preview?: string };
 
-export function sendDraft(session: Session, draftId: string, action: 'analyze', uri?: string): Promise<PhotoAnalysis>;
+export function sendDraft(session: Session, draftId: string, action: 'analyze', uri?: string): Promise<DraftAnalysis>;
 export function sendDraft(session: Session, draftId: string, action: 'discard'): Promise<void>;
 export function sendDraft(session: Session, draftId: string, action: 'confirm', corrections?: GarmentLabels): Promise<void>;
 export async function sendDraft(session: Session, draftId: string, action: 'analyze' | 'discard' | 'confirm',
   payload?: string | GarmentLabels):
-  Promise<PhotoAnalysis | void> {
+  Promise<DraftAnalysis | void> {
   if (!key || !url || Date.now() >= session.expiresAt) throw new Error();
   const controller = new AbortController();
   // Allow time for upload and storage in addition to the server's model timeout.
@@ -24,7 +26,7 @@ export async function sendDraft(session: Session, draftId: string, action: 'anal
       headers: {
         apikey: key, Authorization: `Bearer ${session.accessToken}`,
         'Content-Type': action === 'confirm' ? 'application/json' : 'image/jpeg',
-        ...(action === 'analyze' && { 'X-Photo-Analysis': 'gemini' }),
+        ...(action === 'analyze' && { 'X-Photo-Analysis': 'gemini', 'X-Photo-Cleanup': 'segment' }),
       },
       body: typeof payload === 'string'
         ? toByteArray(payload.slice('data:image/jpeg;base64,'.length)).buffer as ArrayBuffer
@@ -45,7 +47,10 @@ export async function sendDraft(session: Session, draftId: string, action: 'anal
       return;
     }
     if (data.status === 'ready' && isAnalysisOutput(data.labels) && data.labels.category !== null) {
-      return { status: 'ready', labels: data.labels };
+      if (data.preview != null && (typeof data.preview !== 'string' || !data.preview.startsWith('/9j/') ||
+          data.preview.length > 4 * Math.ceil(maxBytes / 3))) throw new Error();
+      return { status: 'ready', labels: data.labels,
+        preview: data.preview ? 'data:image/jpeg;base64,' + data.preview : undefined };
     }
     if (['needs_retake', 'invalid_category', 'rate_limited', 'retryable'].includes(data.status)) {
       return { status: data.status };
