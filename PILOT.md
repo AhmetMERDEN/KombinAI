@@ -52,8 +52,20 @@ Yayın öncesi iOS kabulü [#25](https://github.com/AhmetMERDEN/KombinAI/issues/
 
 ## #85 · Kör tercih karşılaştırması
 
-Bu çalışma #23 ilk kullanım pilotundan bağımsızdır. 27 Aralık 2026 itibarıyla kayıtlı katılımcı
-sayısı 0, eski yöntemi seçen 0, hibriti seçen 0, beraberlik 0. Tercih hakkında çıkarım yapılamaz.
+Bu çalışma #23 ilk kullanım pilotundan bağımsızdır. 27 Aralık 2026 tarihli kör karşılaştırmanın
+anonim toplamları aşağıdadır.
+
+| Katılımcı | Eski yöntem | Hibrit yöntem | Beraberlik |
+|---:|---:|---:|---:|
+| 1 | 0 | 1 | 0 |
+
+Günlük kullanım için aynı sentetik dolaptan iki yöntemin ilk üç önerisi metin olarak sunuldu.
+Dolapta sırasıyla mavi, kırmızı ve yeşil tişörtler, bej, mavi ve siyah pantolonlar ve
+beyaz spor ayakkabı vardı. Seçili parça, hava bilgisi ve kişisel sinyal kullanılmadı.
+Eksik liste, görüntüleme hatası veya yarım oturum bildirilmedi.
+
+Tek katılımcı ve tek dolapla sonuç genellenemez. Gösterim sırası dengelenemedi.
+Sonraki bağımsız katılımcıya aynı listeler ters sırada sunulmalı.
 [Otomatik yakalama oranı](VERIFICATION.md) kullanıcı oyu sayılmaz.
 
 1. Her katılımcıya tek karşılaştırma sun. Aynı dolap anlık görüntüsü, seçili parça ve bağlamla
@@ -69,4 +81,4 @@ sayısı 0, eski yöntemi seçen 0, hibriti seçen 0, beraberlik 0. Tercih hakk�
    hibrit ve eşit sayılarını yayımla. Kimlik, fotoğraf veya tekil oy saklama.
 4. Aynı listeler de oylanabilir. Eksik listeyi, görüntüleme hatasını ve yarım oturumu oy
    sayma. Her birini ayrı sayıp nedenini yaz. Örneklem büyüklüğünü, sıra dengesizliğini
-   ve temsil edilmeyen kullanım koşullarını belirt. Henüz saha denemesi yapılmadı.
+   ve temsil edilmeyen kullanım koşullarını belirt.
