@@ -49,7 +49,8 @@ function PhotoNotice({ userId }: { userId: string }) {
   );
 }
 
-export function PhotoIntakeScreen({ account, initialUri, initialFailure, onCancel, onSaved }: {
+export function PhotoIntakeScreen({ account, initialUri, initialFailure, onCancel, onSaved, onMulti }: {
+  onMulti?: () => void;
   account: Account; initialUri?: string; initialFailure?: boolean; onCancel: () => void; onSaved: () => void;
 }) {
   const [original, setOriginal] = useState(initialUri);
@@ -258,6 +259,11 @@ export function PhotoIntakeScreen({ account, initialUri, initialFailure, onCance
             style={[styles.button, busy && styles.disabled]}>
             <Text style={styles.label}>Galeriden seç</Text>
           </Pressable>
+          {!uri && onMulti && (
+            <Pressable accessibilityRole="button" disabled={busy || sending} onPress={onMulti} style={styles.button}>
+              <Text style={styles.label}>Tek kareden birden fazla parça ekle</Text>
+            </Pressable>
+          )}
         </View>
       </ScrollView>
     </Modal>
@@ -284,3 +290,5 @@ const styles = StyleSheet.create({
   disabled: { opacity: 0.55 },
   error: { fontSize: 15, color: palette.error },
 });
+
+export { styles as photoStyles };

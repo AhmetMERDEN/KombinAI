@@ -23,7 +23,7 @@ const output = 'file:///cache/ImageManipulator/output.jpg';
 const gps = readFileSync(join(__dirname, 'fixtures/gps.jpg'));
 const limit = 5 * 1024 * 1024;
 const image = { saveAsync: jest.fn(), release: jest.fn() };
-const context = { renderAsync: jest.fn(), release: jest.fn() };
+const context = { renderAsync: jest.fn(), release: jest.fn(), crop: jest.fn() };
 
 beforeEach(() => {
   jest.resetAllMocks();
@@ -47,6 +47,16 @@ test('yönü uygulayan yerel çözücüye sınır verir, JPEG çıktısında kal
   expect(mockDelete).toHaveBeenCalledWith(output);
   expect(image.release).toHaveBeenCalled();
   expect(context.release).toHaveBeenCalled();
+});
+
+test('kırpımı yönü düzeltilmiş piksel sınırlarına yuvarlar ve geçici dosyayı siler', async () => {
+  const first = { width: 101, height: 50, release: jest.fn() };
+  context.renderAsync.mockResolvedValueOnce(first);
+  await preparePhoto(source, { x: 0.5, y: 0.1, width: 0.5, height: 0.5 });
+  expect(context.crop).toHaveBeenCalledWith({ originX: 50, originY: 5, width: 51, height: 25 });
+  expect(first.release).toHaveBeenCalled();
+  expect(image.release).toHaveBeenCalled();
+  expect(mockDelete).toHaveBeenCalledWith(output);
 });
 
 test.each(['bozuk JPEG', 'desteklenmeyen dosya'])('%s çözülemezse kayıt yapmaz', async reason => {

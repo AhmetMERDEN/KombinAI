@@ -27,6 +27,44 @@ async function photo(t, owner, saved = false) {
 
 const exists = async draft => (await fetch(base + bucket + '/' + draft.photo_path, { headers: server })).ok;
 
+test('çoklu kırpım harici analiz yapmaz, tek kez kaydedilir ve cihaz olmadan temizlenir', async t => {
+  const owner = await createAccount(t);
+  const [first, second, skipped] = Array.from({ length: 3 }, () => crypto.randomUUID());
+  const send = (id, action, body, headers = {}) => fetch(
+    base + '/functions/v1/photo-intake?action=' + action + '&draftId=' + id, {
+      method: 'POST', body, headers: { ...owner.headers,
+        'Content-Type': body === jpeg ? 'image/jpeg' : 'application/json', ...headers },
+    });
+  assert.equal((await send(first, 'crop', jpeg, { 'X-Photo-Analysis': 'gemini' })).status, 403);
+  assert.equal((await send(first, 'crop', jpeg, { 'X-Photo-Cleanup': 'catalog' })).status, 403);
+  for (const id of [first, second, skipped]) {
+    assert.equal((await send(id, 'crop', jpeg)).status, 200);
+  }
+  const drafts = await api('/rest/v1/photo_drafts?account_id=eq.' + owner.id, server);
+  t.after(() => api(bucket, server, 'DELETE', { prefixes: drafts.map(d => d.photo_path) }));
+  const expired = drafts.find(d => d.id === second);
+  assert.ok(Date.parse(expired.expires_at) - Date.parse(expired.created_at) < 24 * 3600000);
+  assert.equal((await send(second, 'crop', jpeg)).status, 200);
+  const [retry] = await api('/rest/v1/photo_drafts?id=eq.' + second, server);
+  assert.equal(retry.expires_at, expired.expires_at);
+  const labels = JSON.stringify({ name: 'Kazak', category: 'top', color: 'gray', subtype: null });
+  assert.equal((await send(first, 'confirm-crop', '{}')).status, 400);
+  const saved = await (await send(first, 'confirm-crop', labels)).json();
+  assert.ok(saved.garment.id);
+  assert.deepEqual(await (await send(first, 'confirm-crop', labels)).json(), saved);
+  assert.equal((await send(skipped, 'discard')).status, 200);
+  assert.equal((await send(skipped, 'confirm-crop', labels)).status, 404);
+  assert.deepEqual(await api('/rest/v1/photo_analysis_limits?account_id=eq.' + owner.id, server), []);
+  // No further client requests. Advance the draft's clock and run the server job.
+  await api('/rest/v1/photo_drafts?id=eq.' + second, server, 'PATCH', {
+    created_at: new Date(Date.now() - 23.5 * 3600000), expires_at: new Date(Date.now() - 1800000),
+  });
+  assert.equal((await run(owner.id)).status, 204);
+  assert.equal(await exists(expired), false);
+  assert.ok(await exists(drafts.find(d => d.id === first)));
+  assert.equal((await api('/rest/v1/garments?account_id=eq.' + owner.id, server)).length, 1);
+});
+
 test('yalnız dahili temizleyici süresi geçen kaydedilmemiş fotoğrafı kaldırır', async t => {
   const owner = await createAccount(t);
   const expired = await photo(t, owner);

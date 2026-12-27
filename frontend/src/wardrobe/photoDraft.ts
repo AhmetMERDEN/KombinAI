@@ -11,12 +11,15 @@ export type DraftAnalysis = PhotoAnalysis & { preview?: string };
 
 export function sendDraft(session: Session, draftId: string, action: 'analyze', uri?: string): Promise<DraftAnalysis>;
 export function sendDraft(session: Session, draftId: string, action: 'discard'): Promise<void>;
+export function sendDraft(session: Session, draftId: string, action: 'crop', uri: string): Promise<void>;
+export function sendDraft(session: Session, draftId: string, action: 'confirm-crop', corrections: GarmentLabels): Promise<void>;
 export function sendDraft(session: Session, draftId: string, action: 'confirm', corrections?: GarmentLabels): Promise<void>;
-export async function sendDraft(session: Session, draftId: string, action: 'analyze' | 'discard' | 'confirm',
+export async function sendDraft(session: Session, draftId: string, action: 'analyze' | 'discard' | 'confirm' | 'crop' | 'confirm-crop',
   payload?: string | GarmentLabels):
   Promise<DraftAnalysis | void> {
   if (!key || !url || Date.now() >= session.expiresAt) throw new Error();
   const controller = new AbortController();
+  const confirming = action === 'confirm' || action === 'confirm-crop';
   // Allow time for upload and storage in addition to the server's model timeout.
   const timeout = setTimeout(() => controller.abort(), action === 'analyze' ? modelRequestTimeoutMs : 20000);
   try {
@@ -25,7 +28,7 @@ export async function sendDraft(session: Session, draftId: string, action: 'anal
       method: 'POST',
       headers: {
         apikey: key, Authorization: `Bearer ${session.accessToken}`,
-        'Content-Type': action === 'confirm' ? 'application/json' : 'image/jpeg',
+        'Content-Type': confirming ? 'application/json' : 'image/jpeg',
         ...(action === 'analyze' && { 'X-Photo-Analysis': 'gemini', 'X-Photo-Cleanup': 'catalog' }),
       },
       body: typeof payload === 'string'
@@ -34,11 +37,15 @@ export async function sendDraft(session: Session, draftId: string, action: 'anal
       signal: controller.signal,
     });
     if (action === 'discard' && response.status === 404) return;
-    if (action === 'confirm' && response.status === 404) throw new DraftUnavailable();
+    if ((confirming || action === 'crop') && response.status === 404) throw new DraftUnavailable();
     if (!response.ok) throw new Error();
     const data = await response.json();
     if (data.draftId !== draftId) throw new Error();
-    if (action === 'confirm') {
+    if (action === 'crop') {
+      if (data.status !== 'uploaded') throw new Error();
+      return;
+    }
+    if (confirming) {
       if (data.status !== 'confirmed' || !data.garment?.id) throw new Error();
       return;
     }
