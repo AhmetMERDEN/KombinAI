@@ -7,7 +7,7 @@ import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'rea
 
 import { isAnalysisOutput, type GarmentLabels } from '../../../backend/supabase/functions/_shared/domain';
 import type { Account } from '../../session';
-import { categoryNames, colorNames, GarmentFields, subtypeNames } from './GarmentEditor';
+import { categoryNames, colorNames, featureSummary, GarmentFields, subtypeNames } from './GarmentEditor';
 import { type DraftAnalysis, DraftUnavailable, sendDraft } from './photoDraft';
 import { pickPhoto } from './photoPicker';
 
@@ -61,6 +61,7 @@ export function PhotoIntakeScreen({ account, initialUri, initialFailure, onCance
   const waitingForPreview = !!analysis?.preview && !previewLoaded;
   const uri = analysis?.preview ?? original;
   const labels = analysis?.status === 'ready' ? analysis.labels : undefined;
+  const summary = featureSummary(labels?.features);
   const [edits, setEdits] = useState<GarmentLabels>();
   const corrections = edits && { ...edits, name: edits.name.trim() };
   const invalid = !!corrections && !isAnalysisOutput(corrections);
@@ -219,6 +220,7 @@ export function PhotoIntakeScreen({ account, initialUri, initialFailure, onCance
                     <Text style={styles.body}>
                       {categoryNames[labels.category]} · {colorNames[labels.color] ?? labels.color} · {labels.subtype ? subtypeNames[labels.subtype] ?? labels.subtype : 'Bilinmiyor'}
                     </Text>
+                    {!!summary && <Text style={styles.body}>{summary}</Text>}
                   </View>
                   <Pressable accessibilityRole="button" style={styles.link} disabled={sending || busy} onPress={() => setEdits(labels)}>
                     <Text style={styles.label}>Düzelt</Text>

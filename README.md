@@ -109,6 +109,11 @@ Sağ üstteki simgeyle ızgara ve liste görünümü arasında geçiş yapabilir
 Mevcut parçaları kategoriye göre filtreleyin veya listeyi
 aşağı çekerek yenileyin. Bir karta dokunup adı, kategoriyi, rengi veya türü
 düzenleyin. Kategoriyi değiştirdiğinizde tür **Bilinmiyor** olur.
+Fotoğraf taslağında **Düzelt** ile veya kayıtlı parçayı açarak kumaş görünümü, doku,
+desen, kalıp, tarz ve mevsim seçebilirsiniz. Bu alanlar isteğe bağlıdır.
+Birden fazla mevsim seçebilir, seçili mevsime tekrar dokunarak seçimi kaldırabilirsiniz.
+**Temizle** açık alandaki tüm seçimleri kaldırır. Kategori değişince kalıp sıfırlanır.
+Ayakkabı ve aksesuarda kalıp gösterilmez. Kayıtlı parçayı düzenlemek yeni analiz başlatmaz.
 **Vazgeç** değişiklikleri atar. **Kaydet** etiketleri günceller ve dolabı
 sunucudaki sürümüyle yeniden yükler. Başka bir oturum aynı parçayı değiştirdiyse
 eski form güncel kaydı ezmez. **Değişiklikleri bırak ve yenile** ile son kaydı açabilirsiniz.

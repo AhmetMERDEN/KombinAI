@@ -9,7 +9,7 @@ import { Account } from '../../../session';
 import { sendDraft } from '../photoDraft';
 import { preparePhoto } from '../preparePhoto';
 import { WardrobeScreen } from '../WardrobeScreen';
-import { getWardrobe } from '../wardrobeRepository';
+import { getWardrobe, updateGarment } from '../wardrobeRepository';
 
 jest.mock('expo-image-picker', () => ({
   getPendingResultAsync: jest.fn(),
@@ -24,7 +24,7 @@ jest.mock('expo-file-system', () => ({
   Paths: { cache: { uri: 'file:///cache/' } },
   File: function (uri: string) { return { delete: () => mockDelete(uri) }; },
 }));
-jest.mock('../wardrobeRepository', () => ({ getWardrobe: jest.fn() }));
+jest.mock('../wardrobeRepository', () => ({ getWardrobe: jest.fn(), updateGarment: jest.fn() }));
 jest.mock('../../favorites/favoriteRepository', () => ({ listFavorites: async () => [] }));
 jest.mock('../preparePhoto', () => ({ preparePhoto: jest.fn(), maxBytes: 5 * 1024 * 1024 }));
 
@@ -157,6 +157,68 @@ test('süresi geçen taslak yerine yeni kimlikle yeniden analiz başlatır', asy
   await press('Analiz et');
   expect(String(send.mock.calls[2][0])).not.toContain(draftId);
   expect(send.mock.calls[2][1]?.body).toBeDefined();
+});
+
+test('desen ve mevsim düzeltmelerini yalnız onayda gönderir, ayakkabıya kalıp taşımaz', async () => {
+  const { send, draftId } = await analyzeSweater('Galeriden seç', {
+    ...sweater, features: { pattern: 'solid', fit: 'loose', seasons: ['winter'] },
+  });
+  expect(screen.getByText(/Desen: Düz/)).toBeOnTheScreen();
+  await press('Düzelt');
+  await press('Desen, Düz');
+  await press('Çizgili');
+  await press('Mevsim, Kış');
+  await press('Kış');
+  await press('İlkbahar');
+  await press('Yaz');
+  await press('Kategori, Üst');
+  await press('Ayakkabı');
+  expect(screen.queryByText('Kalıp')).toBeNull();
+  expect(send).toHaveBeenCalledTimes(1);
+  send.mockImplementationOnce(async (_, init) => {
+    const garment = { ...JSON.parse(String(init?.body)), id: '2', photoPath: 'shoe.jpg', updatedAt: '2026-12-22T10:00:00Z' };
+    jest.mocked(getWardrobe).mockResolvedValueOnce({ version: '2', garments: [garment] });
+    return { ok: true, json: async () => ({ status: 'confirmed', draftId, garment }) } as Response;
+  });
+  await press('Dolaba kaydet');
+  expect(JSON.parse(String(send.mock.calls[1][1]?.body)).features).toEqual({
+    pattern: 'striped', seasons: ['spring', 'summer'],
+  });
+  await press('Kazak');
+  expect(screen.getByLabelText('Desen, Çizgili')).toBeOnTheScreen();
+  await press('Mevsim, İlkbahar, Yaz');
+  await press('Temizle');
+  expect(screen.getByLabelText('Mevsim, Belirtilmedi')).toBeOnTheScreen();
+  expect(screen.getByRole('button', { name: 'Kaydet' })).toBeEnabled();
+  expect(send).toHaveBeenCalledTimes(2);
+});
+
+test('son öneriyi temizleyince onayda boş özellik nesnesi gönderir', async () => {
+  const { send } = await analyzeSweater('Galeriden seç', { ...sweater, features: { texture: 'smooth' } });
+  await press('Düzelt');
+  await press('Doku, Pürüzsüz');
+  await press('Temizle');
+  send.mockRejectedValueOnce(new Error());
+  await press('Dolaba kaydet');
+  expect(JSON.parse(String(send.mock.calls[1][1]?.body)).features).toEqual({});
+});
+
+test('eski parçayı analizsiz düzenler, iptali atar ve yalnız özellik değişikliğini kaydeder', async () => {
+  await open();
+  await press('Vazgeç');
+  await press('Gömlek');
+  await press('Tarz, Belirtilmedi');
+  await press('Klasik');
+  await press('Vazgeç');
+  expect(updateGarment).not.toHaveBeenCalled();
+  await press('Gömlek');
+  expect(screen.getByLabelText('Tarz, Belirtilmedi')).toBeOnTheScreen();
+  await press('Kumaş görünümü, Belirtilmedi');
+  await press('Denim');
+  await press('Kaydet');
+  expect(updateGarment).toHaveBeenCalledWith(expect.anything(), expect.anything(),
+    expect.objectContaining({ features: { fabricLook: 'denim' } }));
+  expect(globalThis.fetch).not.toHaveBeenCalled();
 });
 
 test('düzeltmeleri korur, yanıt kaybolunca aynı taslağı fotoğrafsız yeniden onaylar', async () => {

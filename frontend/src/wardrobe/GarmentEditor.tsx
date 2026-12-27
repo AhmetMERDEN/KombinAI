@@ -3,7 +3,8 @@ import { useState } from 'react';
 import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import {
-  categories, colorNames, colors, subtypes, subtypeNames, type Category, type Color, type Garment, type GarmentLabels,
+  categories, colorNames, colors, featureNames, subtypes, subtypeNames,
+  type Category, type Color, type Garment, type GarmentFeatures, type GarmentLabels,
 } from '../../../backend/supabase/functions/_shared/domain';
 import type { Account } from '../../session';
 import { type Deletion, deleteGarment, updateGarment } from './wardrobeRepository';
@@ -18,33 +19,57 @@ export { colorNames };
 type Subtype = NonNullable<GarmentLabels['subtype']>;
 export { subtypeNames };
 
-function Choice<T extends string>({ label, value, options, names, onChange, disabled }: {
-  label: string; value: T; options: readonly T[]; names: Record<T, string>;
-  onChange: (value: T) => void; disabled: boolean;
+const featureLabels = {
+  fabricLook: 'Kumaş görünümü', texture: 'Doku', pattern: 'Desen', fit: 'Kalıp', style: 'Tarz', seasons: 'Mevsim',
+} satisfies Record<keyof GarmentFeatures, string>;
+const featureKeys = Object.keys(featureLabels) as (keyof GarmentFeatures)[];
+const seasons = Object.keys(featureNames.seasons) as (keyof typeof featureNames.seasons)[];
+
+export function featureSummary(features: GarmentFeatures = {}) {
+  return featureKeys.flatMap(key => {
+    const value = features[key];
+    if (!value?.length) return [];
+    const names: Record<string, string> = featureNames[key];
+    const values = typeof value === 'string' ? [value] : value;
+    return [`${featureLabels[key]}: ${values.map(option => names[option]).join(', ')}`];
+  }).join(' · ');
+}
+
+function Choice<T extends string>({ label, value, options, names, onChange, onClear, disabled }: {
+  label: string; value: T | T[] | undefined; options: readonly T[]; names: Record<T, string>;
+  onChange: (value: T) => void; onClear?: () => void; disabled: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
   const display = (option: T) => names[option] ?? option;
-  const choices = options.includes(value) ? options : [
+  const selected = Array.isArray(value) ? value : value ? [value] : [];
+  const summary = selected.map(display).join(', ') || 'Belirtilmedi';
+  const choices = typeof value !== 'string' || options.includes(value) ? options : [
     value, ...options.filter(option => display(option).toLocaleLowerCase('tr') !== value.toLocaleLowerCase('tr')),
   ];
   return (
     <View>
-      <Pressable accessibilityRole="button" accessibilityLabel={`${label}, ${display(value)}`}
+      <Pressable accessibilityRole="button" accessibilityLabel={`${label}, ${summary}`}
         accessibilityState={{ expanded }} style={styles.row} disabled={disabled}
         onPress={() => setExpanded(!expanded)}>
         <Text style={styles.label}>{label}</Text>
-        <Text style={styles.value}>{display(value)}</Text>
+        <Text style={styles.value}>{summary}</Text>
         <Text style={styles.label}>{expanded ? '−' : '+'}</Text>
       </Pressable>
       {expanded && (
         <View style={styles.options}>
           {choices.map(option => (
-            <Pressable key={option} accessibilityRole="button" accessibilityState={{ selected: value === option }}
-              disabled={disabled} style={[styles.option, option === value && styles.active]}
-              onPress={() => { onChange(option); setExpanded(false); }}>
-              <Text style={[styles.label, value === option && styles.white]}>{display(option)}</Text>
+            <Pressable key={option} accessibilityRole="button" accessibilityState={{ selected: selected.includes(option) }}
+              disabled={disabled} style={[styles.option, selected.includes(option) && styles.active]}
+              onPress={() => { onChange(option); if (!Array.isArray(value)) setExpanded(false); }}>
+              <Text style={[styles.label, selected.includes(option) && styles.white]}>{display(option)}</Text>
             </Pressable>
           ))}
+          {onClear && selected.length > 0 && (
+            <Pressable accessibilityRole="button" disabled={disabled} style={styles.option}
+              onPress={() => { onClear(); setExpanded(false); }}>
+              <Text style={styles.label}>Temizle</Text>
+            </Pressable>
+          )}
         </View>
       )}
     </View>
@@ -55,6 +80,13 @@ export function GarmentFields({ labels, onChange, disabled }: {
   labels: GarmentLabels; onChange: (labels: GarmentLabels) => void; disabled: boolean;
 }) {
   const { name, category, color, subtype } = labels;
+  const features = labels.features ?? {};
+  function clearFeature(key: keyof GarmentFeatures) {
+    const next = { ...features };
+    delete next[key];
+    onChange({ ...labels, features: next });
+  }
+  const selectedSeasons = features.seasons ?? [];
   return (
     <View style={styles.form}>
       <Text style={styles.label}>Parça adı</Text>
@@ -72,6 +104,21 @@ export function GarmentFields({ labels, onChange, disabled }: {
       <Choice<Subtype | 'unknown'> label="Tür" value={subtype ?? 'unknown'} options={[...subtypes[category], 'unknown']}
         names={{ ...subtypeNames, unknown: 'Bilinmiyor' }} disabled={disabled}
         onChange={next => onChange({ ...labels, subtype: next === 'unknown' ? null : next })} />
+      <Text style={styles.label}>İsteğe bağlı özellikler</Text>
+      {featureKeys.map(key => {
+        if (key === 'seasons' || (key === 'fit' && (category === 'footwear' || category === 'accessory'))) return null;
+        const names = featureNames[key];
+        return <Choice key={key} label={featureLabels[key]} value={features[key]} names={names}
+          options={Object.keys(names)} disabled={disabled} onClear={() => clearFeature(key)}
+          onChange={value => onChange({ ...labels, features: { ...features, [key]: value } })} />;
+      })}
+      <Choice label={featureLabels.seasons} value={selectedSeasons} names={featureNames.seasons}
+        options={seasons} disabled={disabled} onClear={() => clearFeature('seasons')}
+        onChange={value => {
+          const next = seasons.filter(season => selectedSeasons.includes(season) !== (season === value));
+          if (!next.length) clearFeature('seasons');
+          else onChange({ ...labels, features: { ...features, seasons: next } });
+        }} />
     </View>
   );
 }
@@ -86,7 +133,10 @@ export function GarmentEditor({ account, item, uri, onCancel, onSaved, onRefresh
   const [failed, setFailed] = useState(false);
   const [deletion, setDeletion] = useState<Deletion | 'loading' | 'error' | 'uncertain'>();
   const changed = name.trim() !== item.name || category !== item.category ||
-    color !== item.color || subtype !== item.subtype;
+    color !== item.color || subtype !== item.subtype || featureKeys.some(key => {
+      if (key !== 'seasons') return labels.features?.[key] !== item.features?.[key];
+      return seasons.some(season => !!labels.features?.seasons?.includes(season) !== !!item.features?.seasons?.includes(season));
+    });
   const disabled = busy || !changed || !name.trim();
 
   async function save() {

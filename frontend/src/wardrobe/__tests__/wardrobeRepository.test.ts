@@ -1,3 +1,4 @@
+import type { Garment, GarmentFeatures } from '../../../../backend/supabase/functions/_shared/domain';
 import { getWardrobe, updateGarment } from '../wardrobeRepository';
 
 jest.mock('../../../supabaseConfig', () => ({ url: 'https://example.com', key: 'test-key' }));
@@ -29,6 +30,25 @@ test('özellikleri okur, günceller ve boş nesneyle temizler', async () => {
     await updateGarment(session, item, { ...item, features });
     expect(JSON.parse(request.mock.calls.at(-1)[1].body).features).toEqual(features);
   }
+});
+
+test('eksik özellikleri korur, açık silmeyi ve iki mevsimi yenilemede geri okur', async () => {
+  let stored: Garment = { ...item, features: { pattern: 'solid', fit: 'regular' } };
+  request.mockImplementation(async (_, init) => {
+    if (init.method === 'PATCH') {
+      stored = { ...stored, ...JSON.parse(init.body) };
+      return { ok: true, json: async () => [stored] };
+    }
+    return { ok: true, json: async () => [{ id: session.userId, version: '3', garments: [stored] }] };
+  });
+  await updateGarment(session, stored, item);
+  expect(JSON.parse(request.mock.calls[0][1].body)).not.toHaveProperty('features');
+  expect(stored.features?.fit).toBe('regular');
+  const features: GarmentFeatures = { pattern: 'striped', seasons: ['spring', 'summer'] };
+  await updateGarment(session, stored, { ...item, features });
+  expect((await getWardrobe(session)).garments[0].features).toEqual(features);
+  await updateGarment(session, stored, { ...item, features: {} });
+  expect((await getWardrobe(session)).garments[0].features).toEqual({});
 });
 
 test('sürüm ve parçaları aynı sorguda kayıpsız okur', async () => {
