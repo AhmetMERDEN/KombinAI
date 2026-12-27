@@ -144,6 +144,7 @@ test('öneriyi kaydeder, ikinci oturumda fotoğrafla açar ve kaldırınca kart�
     method: 'POST', headers: expect.objectContaining({ Authorization: 'Bearer first', apikey: 'test' }),
   }));
   await press('Kombin öner');
+  await press('Seçmeden devam et');
   await press('Favoriye ekle');
   expect(screen.getByText('Favoriden çıkar')).toBeOnTheScreen();
   first.close();
@@ -167,6 +168,7 @@ test('öneride parça sırasından bağımsız eşleştirir, hatalı silmede yen
   rows = [saved];
   await open();
   await press('Kombin öner');
+  await press('Seçmeden devam et');
   rpc.mockResolvedValueOnce({ ok: false, status: 503 });
   await press('Favoriden çıkar');
   expect(screen.getByRole('alert')).toBeOnTheScreen();
@@ -223,6 +225,7 @@ test('ayrıntıdan listeye ve dolaba dönünce diğer oturumdaki değişiklikler
 test('kayıt sürerken çift dokunma ve ekran geçişi aynı favoriyi ikinci kez yazmaz', async () => {
   await open();
   await press('Kombin öner');
+  await press('Seçmeden devam et');
   let finish!: () => void;
   rpc.mockReturnValueOnce(new Promise(resolve => { finish = () => resolve(response(id)); }));
   await press('Favoriye ekle');
@@ -239,6 +242,7 @@ test('kayıt sürerken çift dokunma ve ekran geçişi aynı favoriyi ikinci kez
 test('ekran değişirken başarısız olan kaydın hatası liste yenilenince kaybolmaz', async () => {
   await open();
   await press('Kombin öner');
+  await press('Seçmeden devam et');
   let finish!: () => void;
   rpc.mockReturnValueOnce(new Promise(resolve => { finish = () => resolve({ ok: false, status: 503 }); }));
   await press('Favoriye ekle');

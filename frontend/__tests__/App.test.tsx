@@ -99,6 +99,7 @@ test('yenilemede bağlantı kesilirse son dolap sürümünü kullanır, çıkı�
   await userEvent.setup().pullToRefresh(screen.getByTestId('wardrobe-list'));
   expect(screen.getByText(/Son yüklenen dolap/)).toBeOnTheScreen();
   await press('Kombin öner');
+  await press('Seçmeden devam et');
   expect(JSON.parse(request.mock.calls[3][1].body).version).toBe('1');
   expect(screen.getByText('Temel öneri')).toBeOnTheScreen();
   expect(screen.getByLabelText('Elbise fotoğrafı')).toHaveProp('source', { uri: 'data:image/jpeg;base64,/9j/2Q==' });
@@ -123,6 +124,7 @@ test('sürüm çakışmasından sonra yenileme başarısızsa eski dolaba dönme
     .mockResolvedValueOnce(response({}, 409)).mockRejectedValue(new TypeError('offline'));
   await render(<App />);
   await press('Kombin öner');
+  await press('Seçmeden devam et');
   expect(screen.getByText('Dolabın yüklenemedi.')).toBeOnTheScreen();
   expect(screen.queryByText('Elbise')).toBeNull();
 });
@@ -154,6 +156,7 @@ test('fotoğrafı indiremese de temel öneride parça adını gösterir', async 
     .mockRejectedValue(new TypeError('offline'));
   await render(<App />);
   await press('Kombin öner');
+  await press('Seçmeden devam et');
   expect(screen.getByText('Temel öneri')).toBeOnTheScreen();
   expect(screen.getByText('Elbise')).toBeOnTheScreen();
   expect(screen.getByText('Fotoğraf yüklenemedi')).toBeOnTheScreen();

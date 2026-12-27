@@ -129,6 +129,11 @@ yalnızca listeyi etkiler. Belirli bir parçayla başlamak için kartını açı
 **Bu parçayla kombin öner** seçeneğine dokunun. Düzenleme yaptıysanız önce
 kaydedin ve kartı yeniden açın. Seçtiğiniz parça her sonuçta yer alır.
 
+İsteği başlatmak için **Günlük**, **İş**, **Okul** veya **Davet** seçin.
+**Seçmeden devam et** etkinlik bilgisi göndermeden öneri alır. **Tekrar dene**
+etkinliği ve başlangıç parçasını korur. Dolaba dönüp yeni öneri istediğinizde
+etkinliği yeniden seçebilirsiniz.
+
 Öneri ekranı en fazla üç farklı kombini kayıtlı fotoğraflarla ve kısa Türkçe
 gerekçelerle gösterir. Tek aday varsa tek sonuç görünür. Eksik kategori
 bildirildiğinde **Parça ekle** fotoğraf ekranını açar. **Dolaba dön**
@@ -157,12 +162,14 @@ isteği için en fazla 15 saniye bekler.
 
 Bağlantı kesilirse, süre dolarsa, saatlik sınıra ulaşılırsa veya geçerli model
 sonucu gelmezse **Temel öneri** görünür. Uygulama aynı adayları cihazda sıralar.
-Bilinen renkleri karşılaştırır. Önce aynı rengi tekrarlayan kombinleri, ardından nötr
+Etkinlik seçtiyseniz, kayıtlı alt türlerden etkinliğe uyanların sayısı fazla olan
+kombinler öne çıkar. Eşitlikte, eşleşme yoksa veya etkinlik seçmediyseniz
+uygulama bilinen renkleri karşılaştırır. Önce aynı rengi tekrarlayan kombinleri, ardından nötr
 renklerle en fazla bir canlı rengi birleştirenleri gösterir. Diğer adaylar da listede
 kalabilir. **Tekrar dene** aynı seçimle sunucudan yeniden sıralama ister.
 
 Çevrimdışı denemek için dolabı ve fotoğrafları yükleyin. Uygulamayı kapatmadan
-bağlantıyı kesin, listeyi aşağı çekin ve **Kombin öner** seçeneğine dokunun.
+bağlantıyı kesin, listeyi aşağı çekin ve **Kombin öner** ekranında **İş** seçin.
 Yenileme başarısız olduğunda uygulama o oturumda yüklenen son dolabı kullanır.
 Fotoğraflar için bellekte en son kullanılan 24 MiB tutulur. Fotoğraf yoksa
 parça adı görünür. Çıkışta veya uygulama süreci kapandığında bu veriler silinir.
