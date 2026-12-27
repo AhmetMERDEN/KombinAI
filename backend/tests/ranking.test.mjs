@@ -7,6 +7,39 @@ const shirt = { id: crypto.randomUUID(), category: 'top', color: 'blue', subtype
 const jeans = { id: crypto.randomUUID(), category: 'bottom', color: 'black', subtype: null };
 const dress = { id: crypto.randomUUID(), category: 'one_piece', color: 'unknown', subtype: 'dress' };
 const garments = [shirt, jeans, dress];
+
+test('sıralama yalnız sıcaklık ve yağış kabul eder', () => {
+  const valid = weather => isRankingRequest({ version: '1', candidates, context: { weather } });
+  const sunny = { tempC: 25, rain: false };
+  assert.ok(valid(sunny));
+  for (const weather of [null, {}, { ...sunny, rain: 0 }, { ...sunny, tempC: 61 },
+    { ...sunny, tempC: NaN }, { ...sunny, provinceId: 6 }, { ...sunny, lat: 39, lon: 32 }]) {
+    assert.equal(valid(weather), false);
+  }
+});
+
+test('hava etkinlikten önce gelir, sıcak havada sabit kaban korunur', async () => {
+  const { priority } = await import('../supabase/functions/_shared/context.ts');
+  const extra = (category, subtype) => ({ id: crypto.randomUUID(), category, subtype, color: 'black' });
+  const coat = extra('outerwear', 'coat');
+  const sandals = extra('footwear', 'sandals');
+  const boots = extra('footwear', 'boots');
+  const items = [...garments, coat, boots, sandals];
+  const cold = { weather: { tempC: 9, rain: true }, event: 'work', style: 'classic' };
+  assert.deepEqual(priority([shirt, coat, boots], cold), [2, 1, 1]);
+  const rank = async (tempC, rain, pairs) => {
+    const input = pairs.map((pair, i) => ({ code: 'C' + (i + 1), garmentIds: pair.map(g => g.id) }));
+    const result = await rankOutfits(input, items, undefined, fetch,
+      { event: 'work', style: 'classic', weather: { tempC, rain } });
+    return result.results[0].code;
+  };
+  for (const tempC of [9, 10, 24, 25]) {
+    assert.equal(await rank(tempC, false, [[shirt, jeans], [dress, coat]]), tempC < 10 ? 'C2' : 'C1');
+    assert.equal(await rank(tempC, false, [[shirt, jeans, coat], [dress]]), tempC >= 25 ? 'C2' : 'C1');
+    assert.equal(await rank(tempC, true, [[shirt, jeans, sandals], [dress, boots]]), 'C2');
+  }
+  assert.equal(await rank(25, false, [[dress, coat], [shirt, jeans, coat]]), 'C2');
+});
 const candidates = [
   { code: 'C1', garmentIds: [shirt.id, jeans.id] },
   { code: 'C2', garmentIds: [dress.id] },

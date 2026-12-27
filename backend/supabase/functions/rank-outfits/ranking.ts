@@ -3,8 +3,7 @@ import {
   type RankedCandidate, type RankingRequest,
 } from '../_shared/domain.ts';
 import { generateJson } from '../_shared/model.ts';
-import { colorScore } from '../_shared/compatibility.ts';
-import { isContext, priority, type Context } from '../_shared/context.ts';
+import { compareScores, isContext, rankingScores, type Context } from '../_shared/context.ts';
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -108,17 +107,17 @@ export async function rankOutfits(candidates: OutfitCandidate[], items: Item[], 
       if (results.length === 3) break;
     }
   }
-  if (!context.event && !context.style) return results.length ? { status: 'ready', results } : { status: 'fallback' };
+  if (!context.event && !context.style && !context.weather) return results.length ? { status: 'ready', results } : { status: 'fallback' };
 
   const ranked = payload.map(({ code, garments }) => {
-    const [score, style = 0] = priority(garments, context);
+    const scores = rankingScores(garments, context);
     const index = results.findIndex(row => row.code === code);
     return {
-      code, score, style, color: colorScore(garments), order: index < 0 ? results.length : index,
-      reason: results[index]?.reason ?? (score > 0
+      code, ...scores, order: index < 0 ? results.length : index,
+      reason: results[index]?.reason ?? (scores.event > 0
         ? 'Parça seçimi etkinliğe uygun.' : 'Parçalar kombinin temelini oluşturuyor.'),
     };
   });
-  ranked.sort((a, b) => b.score - a.score || b.style - a.style || b.color - a.color || a.order - b.order);
+  ranked.sort((a, b) => compareScores(a, b) || a.order - b.order);
   return { status: 'ready', results: ranked.slice(0, 3).map(({ code, reason }) => ({ code, reason })) };
 }

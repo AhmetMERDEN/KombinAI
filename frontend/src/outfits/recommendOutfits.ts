@@ -1,5 +1,5 @@
 import { neutrals } from '../../../backend/supabase/functions/_shared/compatibility';
-import { priority, type Context, type EventKind } from '../../../backend/supabase/functions/_shared/context';
+import { compareScores, isWeather, priority, rankingScores, type Context, type EventKind } from '../../../backend/supabase/functions/_shared/context';
 import { colorNames, subtypeCode, subtypeNames } from '../../../backend/supabase/functions/_shared/domain';
 import type {
   Category, Garment, RankingRequest, WardrobeSnapshot,
@@ -18,20 +18,32 @@ export type Recommendation =
   | { status: 'missing'; missing: Category[] }
   | { status: 'stale' | 'failed' };
 
-function colorMatch(garments: Garment[]) {
+export async function fetchWeather(session: Session, provinceId: number, signal: AbortSignal) {
+  if (!url || !key || !session.accessToken || Date.now() >= session.expiresAt) return null;
+  const response = await fetch(`${url.replace(/\/$/, '')}/functions/v1/weather`, {
+    method: 'POST',
+    headers: { apikey: key, Authorization: `Bearer ${session.accessToken}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ provinceId }),
+    signal,
+  });
+  if (!response.ok) return null;
+  const data = await response.json();
+  return isWeather(data) ? data : null;
+}
+
+function colorReason(garments: Garment[]) {
   const known = garments.map(({ color }) => (colorNames[color] ?? color).toLocaleLowerCase('tr'))
     .filter(color => color !== 'bilinmiyor' && color !== 'çok renkli');
   if (known.length < 2) {
-    const reason = garments.some(item => item.category === 'one_piece')
+    return garments.some(item => item.category === 'one_piece')
       ? 'Tek parça, kombinin temelini oluşturuyor.' : 'Üst ve alt parçayı birlikte giyebilirsin.';
-    return { score: 0, reason };
   }
   const palette = new Set(known);
-  if (palette.size === 1) return { score: 3, reason: 'Aynı rengin tekrarı görünümü sade tutuyor.' };
+  if (palette.size === 1) return 'Aynı rengin tekrarı görünümü sade tutuyor.';
   const accents = [...palette].filter(color => !neutrals.has(color));
-  if (!accents.length) return { score: 2, reason: 'Nötr tonlar sade bir bütünlük sağlıyor.' };
-  if (accents.length === 1) return { score: 2, reason: 'Nötr tonlar diğer rengi öne çıkarıyor.' };
-  return { score: 1, reason: 'Farklı renkler kombine hareket katıyor.' };
+  if (!accents.length) return 'Nötr tonlar sade bir bütünlük sağlıyor.';
+  if (accents.length === 1) return 'Nötr tonlar diğer rengi öne çıkarıyor.';
+  return 'Farklı renkler kombine hareket katıyor.';
 }
 
 async function requestRanking(session: Session, body: RankingRequest, signal: AbortSignal) {
@@ -51,13 +63,16 @@ async function requestRanking(session: Session, body: RankingRequest, signal: Ab
 
 export async function recommendOutfits(session: Session, snapshot: WardrobeSnapshot,
   anchorId: string | undefined, signal: AbortSignal, context: Context = {}): Promise<Recommendation> {
-  const { candidates, missing } = buildCandidates(snapshot.garments, anchorId);
+  const { candidates, missing } = buildCandidates(snapshot.garments, anchorId, context.weather);
   if (missing.length) return { status: 'missing', missing };
   if (!candidates.length) return { status: 'stale' };
   if (!session.accessToken || Date.now() >= session.expiresAt) throw new Error();
 
   const body: RankingRequest = { version: snapshot.version, candidates };
-  if (context.event || context.style) body.context = context;
+  const { event, style, weather } = context;
+  if (event || style || weather) {
+    body.context = { event, style, weather: weather && { tempC: weather.tempC, rain: weather.rain } };
+  }
   // Some transports don't settle fetch or response.json() when the request is aborted.
   const aborted = new Promise<null>(resolve => {
     signal.addEventListener('abort', () => resolve(null), { once: true });
@@ -82,14 +97,14 @@ export async function recommendOutfits(session: Session, snapshot: WardrobeSnaps
 
   const basic = candidates.map(({ code, garmentIds }) => {
     const garments = garmentIds.map(id => byId.get(id)!);
-    const [matches = 0, style = 0] = priority(garments, context);
-    const { score, reason } = colorMatch(garments);
-    if (!matches || !context.event) return { code, garments, matches, style, score, reason };
-    const labels = garments.flatMap(item => item.subtype && priority([item], context)[0] > 0
+    const scores = rankingScores(garments, context);
+    const reason = colorReason(garments);
+    if (!scores.event || !context.event) return { code, garments, ...scores, reason };
+    const labels = garments.flatMap(item => item.subtype && priority([item], { event: context.event })[0] > 0
       ? [subtypeNames[subtypeCode(item.subtype)]] : []);
     const event = context.event === 'daily' ? 'günlük kullanım' : eventNames[context.event].toLocaleLowerCase('tr');
-    return { code, garments, matches, style, score, reason: `${labels.join(' ve ')} ${event} için uygun. ${reason}` };
+    return { code, garments, ...scores, reason: `${labels.join(' ve ')} ${event} için uygun. ${reason}` };
   });
-  basic.sort((a, b) => b.matches - a.matches || b.style - a.style || b.score - a.score);
+  basic.sort(compareScores);
   return { status: ranking?.status === 'rate_limited' ? 'rate_limited' : 'basic', outfits: basic.slice(0, 3) };
 }

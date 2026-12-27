@@ -1,6 +1,7 @@
+import type { Weather } from '../_shared/context.ts';
 import { provinces } from '../_shared/provinces.ts';
 
-export type Weather = { tempC: number; rain: boolean };
+export type { Weather } from '../_shared/context.ts';
 
 export function validProvinceId(id: unknown): id is number {
   return typeof id === 'number' && Number.isInteger(id) && id >= 1 && id <= provinces.length;
