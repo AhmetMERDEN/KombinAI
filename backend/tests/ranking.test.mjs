@@ -46,6 +46,64 @@ const candidates = [
 ];
 const first = { code: 'C1', reason: 'Nötr renk, canlı rengi dengeliyor.' };
 const second = { code: 'C2', reason: 'Tek parça günlük bir görünüm sunuyor.' };
+
+test('hibrit istek yalnız mevcut kodların sınırlı sinyallerini kabul eder', () => {
+  const input = { version: '73', candidates, rankingVersion: 2 };
+  assert.ok(isRankingRequest(input));
+  assert.ok(isRankingRequest({ ...input, season: 'fall', signalsByCode: { C1: { favorite: 0, novelty: 100 } } }));
+  for (const change of [{ rankingVersion: '2' }, { rankingVersion: 1 }, { season: 'constructor' },
+    { season: null }, ...[null, [], { C3: {} }, { C1: null }, { C1: [] }, { C1: { history: 1 } },
+      ...[-1, 101, 1.5, '1', null].map(favorite => ({ C2: { favorite } }))].map(signalsByCode => ({ signalsByCode }))]) {
+    assert.equal(isRankingRequest({ ...input, ...change }), false);
+  }
+  assert.equal(isRankingRequest({ version: '73', candidates, season: 'winter' }), false);
+});
+
+const dresses = [undefined, ['summer'], ['winter']].map((seasons, i) => ({
+  ...dress, id: String(i + 1), features: seasons ? { seasons } : {},
+}));
+const trio = dresses.map(({ id }) => ({ code: 'C' + id, garmentIds: [id] }));
+const hybrid = { rankingVersion: 2 };
+const codes = result => result.results.map(row => row.code);
+
+test('mevsim eksikse nötr, hava varsa mevsim etkisiz, model kapalıysa ortak sıra korunur', async () => {
+  const options = { ...hybrid, season: 'winter', signalsByCode: { C2: { favorite: 100 } } };
+  const rank = context => rankOutfits(trio.toReversed(), dresses, undefined, fetch, context, options);
+  assert.deepEqual(codes(await rank({})), ['C3', 'C1', 'C2']);
+  assert.deepEqual(codes(await rank({ weather: { tempC: 20, rain: false } })), ['C2', 'C1', 'C3']);
+});
+
+test('Gemini yalnız eşitleri ayırır, tek geçerli satırı tamamlar ve dayanaksız gerekçeyi eler', async () => {
+  const third = { ...second, code: 'C3' };
+  const rank = (rows, options = hybrid) => rankOutfits(trio, dresses, 'key', async () => response(rows), {}, options);
+  assert.deepEqual(codes(await rank([third])), ['C3', 'C1', 'C2']);
+  assert.deepEqual(codes(await rank([third, second, { ...second, code: 'C1' }],
+    { ...hybrid, signalsByCode: { C1: { novelty: 51 } } })), ['C1', 'C3', 'C2']);
+  const result = await rank([third, third, { ...first, code: 'C2' }]);
+  assert.deepEqual(codes(result), ['C3', 'C1', 'C2']);
+  assert.ok(result.results.every(row => row.reason && row.reason !== first.reason));
+  assert.deepEqual(codes(await rank(null)), ['C1', 'C2', 'C3']);
+});
+
+test('üçüncü sıra için eşitliğin iki tarafı da modele gider', async () => {
+  const items = [...dresses, { ...dress, id: '4' }];
+  const input = [...trio, { code: 'C4', garmentIds: ['4'] }];
+  let sent;
+  const result = await rankOutfits(input, items, 'key', async (_, init) => {
+    sent = JSON.parse(JSON.parse(init.body).contents[0].parts[0].text);
+    return response([{ ...second, code: 'C4' }]);
+  }, {}, { ...hybrid, signalsByCode: { C1: { favorite: 100 }, C2: { favorite: 90 } } });
+  assert.deepEqual(sent.map(row => row.code), ['C3', 'C4']);
+  assert.deepEqual(codes(result), ['C1', 'C2', 'C4']);
+});
+
+test('eşitlikte ikinci varyanttan önce farklı temel seçilir', async () => {
+  const coat = { id: '4', category: 'outerwear', color: 'unknown', subtype: 'coat' };
+  const input = [trio[0], { code: 'C2', garmentIds: ['1', '4'] }, trio[2]];
+  const result = await rankOutfits(input, [...dresses, coat], 'key',
+    async () => response([{ ...second, code: 'C1' }, second]), {}, hybrid);
+  assert.deepEqual(codes(result), ['C1', 'C3', 'C2']);
+});
 const response = results => Response.json({ candidates: [
   { finishReason: 'STOP', content: { parts: [{ text: JSON.stringify(results) }] } },
 ] });

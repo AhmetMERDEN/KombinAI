@@ -49,6 +49,34 @@ test('aynı dolapta ters Gemini sırasına rağmen iş ve günlük seçimleri ö
   }
 });
 
+test('hibrit eşitlikte tek canlı istek yalnız kod ve onaylı etiketleri taşır', async t => {
+  const key = process.env.GEMINI_API_KEY?.trim();
+  assert.ok(key, 'GEMINI_API_KEY eksik.');
+  const labels = { category: 'one_piece', color: 'blue', subtype: 'dress', features: { pattern: 'solid' } };
+  const items = [1, 2, 3].map(() => ({ ...labels, id: crypto.randomUUID(), name: 'Özel',
+    city: 'Ankara', photoPath: 'private.jpg', history: ['private'], favorite: true }));
+  const candidates = items.map(({ id }, i) => ({ code: 'C' + (i + 1), garmentIds: [id] }));
+  let rows;
+  const fetcher = t.mock.fn(async (url, init) => {
+    const body = JSON.parse(init.body);
+    const sent = JSON.parse(body.contents[0].parts[0].text);
+    assert.deepEqual(sent.sort((a, b) => a.code.localeCompare(b.code)),
+      candidates.map(({ code }) => ({ code, garments: [labels] })));
+    assert.doesNotMatch(init.body, /Ankara|private|Özel|favorite|history|signalsByCode|photo|city|[a-f0-9]{8}-[a-f0-9]{4}/i);
+    const reply = await fetch(url, init);
+    const data = await reply.clone().json();
+    rows = JSON.parse(data.candidates[0].content.parts[0].text);
+    return reply;
+  });
+  const result = await rankOutfits(candidates, items, key, fetcher, {}, {
+    rankingVersion: 2, signalsByCode: { C1: { favorite: 50 } },
+  });
+  assert.equal(fetcher.mock.callCount(), 1);
+  assert.ok(rows?.length);
+  assert.equal(result.results[0].code, rows[0].code);
+  assert.equal(new Set(result.results.map(row => row.code)).size, 3);
+});
+
 test('Gemini sentetik tişört için tek çağrıda yalnız izinli özellikler önerir', async t => {
   const key = process.env.GEMINI_API_KEY?.trim();
   assert.ok(key, 'GEMINI_API_KEY eksik.');

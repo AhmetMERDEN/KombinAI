@@ -1,4 +1,5 @@
 import type { Context } from './context.ts';
+import type { Signals } from './compatibility.ts';
 
 export const categories = [
   'top', 'bottom', 'one_piece', 'outerwear', 'footwear', 'accessory',
@@ -126,7 +127,13 @@ export type OutfitCandidate = {
   garmentIds: string[];
 };
 
-export type RankingRequest = { version: string; candidates: OutfitCandidate[]; context?: Context };
+export type HybridRanking = {
+  rankingVersion: 2;
+  season?: keyof typeof featureNames.seasons;
+  signalsByCode?: Record<string, Signals>;
+};
+export type RankingRequest = { version: string; candidates: OutfitCandidate[]; context?: Context } &
+  (HybridRanking | { rankingVersion?: never });
 export type RankedCandidate = { code: string; reason: string };
 export type OutfitRanking =
   | { status: 'ready'; results: RankedCandidate[] }

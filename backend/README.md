@@ -361,7 +361,8 @@ mobil uygulamaya veya Git'e eklemeyin.
 `IMG_*.jpg` dosyasını EXIF ve yorumlar olmadan yeniden kodlayıp doğrudan
 Gemini'ye gönderir. İki üst ve bir alt için kategoriyi ve baskın rengin
 beklenen tonlardan biri olduğunu denetler. Klasöre eklenen diğer fotoğraflar
-gönderilmez. Üç istek ücretli olabilir. Docker veya kullanıcı hesabı gerekmez.
+gönderilmez. Sentetik tişört ve iki sıralama testiyle birlikte en fazla altı
+istek ücretli olabilir. Docker veya kullanıcı hesabı gerekmez.
 Anahtar eksikse istek göndermeden hata verir.
 
 Mobil uygulamada denemek için [Supabase işlevini](https://supabase.com/docs/guides/functions/secrets)
@@ -430,10 +431,28 @@ yerine bot ve spor ayakkabı önceliklidir. Seçili parçalar korunur.
 Her eşleşen parça bir puan alır. İş (`work`) gömlek ve pantolonu, günlük
 (`daily`) tişört ve kot pantolonu, okul (`school`) kapüşonlu sweatshirt ve kot
 pantolonu, davet (`occasion`) elbise veya bluz ve pantolonu öne çıkarır.
-Eksik tür puan almaz. Sırayla hava, etkinlik, stil, renk uyumu ve Gemini sırası
+Eksik tür puan almaz. `rankingVersion` yoksa hava, etkinlik, stil, renk uyumu ve Gemini sırası
 belirleyicidir. Model yanıtı eksikse sunucu ilk üçü doğrulanmış adaylardan
 tamamlar. Boş veya eksik bağlamda mevcut sıralama geçerlidir.
 Bilinmeyen alan veya etkinlik HTTP 400 döndürür.
+
+Hibrit sıralama için gövdeye `"rankingVersion": 2` ekleyin. `version` yine
+dolap sürümünü taşıyan metindir. Yalnız bu modda iki isteğe bağlı alan vardır.
+
+- `"season": "winter"` için `spring`, `summer`, `fall` veya `winter` seçin.
+  Hava varsa mevsim yok sayılır. Hava yoksa seçilen mevsime uyan her parça
+  +1, uymayan −1, mevsim etiketi olmayan 0 puan alır. Seçim yoksa puan 0'dır.
+- `"signalsByCode": { "C1": { "favorite": 80, "novelty": 60 } }` yalnız
+  istekteki aday kodlarını kabul eder. İki puan da isteğe bağlıdır ve 0–100
+  arası tamsayı olmalıdır. Eksik puan 50 sayılır. Geçersiz alanlar HTTP 400 döndürür.
+
+Sunucu güncel dolap etiketleriyle sırasıyla hava veya mevsimi, etkinliği,
+stili ve uyum puanını karşılaştırır. Eşitlikte daha az seçilen üst-alt çifti
+veya tek parça önceliklidir. İlk üçü etkileyen eşitlikler için Gemini'ye en
+fazla bir istek gider. Model yalnız geçici kodları ve onaylı parça etiketlerini
+alır. Konum, geçmiş ve sinyaller gönderilmez. Model kapalıysa veya yanıt
+eksikse sunucu kalan eşitlikleri sıralı parça kimlikleriyle çözer ve
+`ready` yanıtında en fazla üç farklı adayı Türkçe gerekçeleriyle döndürür.
 
 Her istekte 1–24 aday, benzersiz `C1`–`C24` kodları ve aday başına 1–5 farklı
 parça kimliği kullanın. Sunucu etkin hesabı, sürümü ve tüm parçaların sahipliğini
@@ -444,8 +463,8 @@ Hesap, sürüm ve sahiplik doğrulandığında sunucu bir kota hakkı ayırır.
 Bu aşamadan sonra kombin kurallarına uymayan bir istek de kotadan düşer.
 Örneğin yalnızca bir üst içeren aday 400 döndürür ve modele ulaşmaz.
 
-Sunucu eşlemeyi kendisi kurar. Modele yalnızca kod, kategori, renk ve biliniyorsa
-tür gider. Fotoğraf, serbest ad, hesap bilgisi, dolap sürümü ve kalıcı kimlikler
+Sunucu eşlemeyi kendisi kurar. Modele kod, kategori, renk, biliniyorsa tür
+ve hibrit modda onaylı `features` gider. Fotoğraf, serbest ad, hesap bilgisi, dolap sürümü ve kalıcı kimlikler
 gönderilmez. Model renk ve günlük stil uyumuna göre sıralar.
 [Yapılandırılmış çıktıda](https://ai.google.dev/gemini-api/docs/structured-output)
 kısa Türkçe gerekçeler arasından seçim yapar. Sunucu kodu ve gerekçeyi yeniden
@@ -454,7 +473,7 @@ doğrular. Bilinmeyen kodları, tekrarları ve hatalı satırları eler.
 | HTTP | Yanıt ve istemci davranışı |
 | --- | --- |
 | 200 | `{"status":"ready","results":[{"code":"C1","reason":"Tek parça günlük bir görünüm sunuyor."}]}` için ilk üç geçerli kodu yalnız aynı isteğin adaylarıyla eşleyin. |
-| 200 | Bağlam boşsa ve anahtar yoksa, model 120 saniyede yanıt vermezse, hata verirse veya geçerli sonuç kalmazsa `{"status":"fallback"}` döner. Güncel adaylarla temel öneriye geçin. Bağlam varsa sunucu bu durumlarda da adayları hava, etkinlik, stil ve renge göre sıralar. |
+| 200 | `rankingVersion` ve bağlam yoksa, anahtar eksikse veya model 120 saniyede geçerli sonuç vermezse `{"status":"fallback"}` döner. Güncel adaylarla temel öneriye geçin. Bağlam varsa sunucu eski sürümde de adayları hava, etkinlik, stil ve renge göre sıralar. |
 | 200 | `{"status":"rate_limited"}` hesabın son 60 dakikada 40 denemeyi kullandığını bildirir. Temel öneriye geçin. Başarısız model çağrıları sayılır. Fotoğraf kotası ayrıdır. |
 | 409 | Hesap etkin değil, sürüm değişti veya bir parça bu dolapta yok. Eski adayları bırakın ve dolabı yenileyin. Sunucu model çağrısından sonra da hesabı ve sürümü denetler. |
 | 400, 401, 405, 413, 415, 503 | Sırasıyla geçersiz istek, oturum, yöntem, gövde boyutu, içerik türü veya servis hatası. |
