@@ -2,7 +2,7 @@ import { colorNames, type Garment } from './domain.ts';
 
 export type Signals = { favorite?: number; novelty?: number };
 
-const neutrals = new Set(['siyah', 'beyaz', 'gri', 'bej', 'kahverengi']);
+export const neutrals = new Set(['siyah', 'beyaz', 'gri', 'bej', 'kahverengi']);
 const nearby = ['mavi yeşil', 'mavi mor', 'sarı yeşil', 'sarı turuncu',
   'kırmızı turuncu', 'kırmızı pembe', 'mor pembe'];
 const complementary = ['mavi turuncu', 'kırmızı yeşil', 'mor sarı'];

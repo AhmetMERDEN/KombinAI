@@ -17,6 +17,28 @@ const response = results => Response.json({ candidates: [
   { finishReason: 'STOP', content: { parts: [{ text: JSON.stringify(results) }] } },
 ] });
 
+test('stil etkinlikten sonra, renk ve modelden önce gelir', async () => {
+  const { priority } = await import('../supabase/functions/_shared/context.ts');
+  const hoodie = { ...shirt, id: crypto.randomUUID(), subtype: 'hoodie', color: 'black' };
+  const sneakers = { category: 'footwear', subtype: 'Spor ayakkabı', color: 'Bej' };
+  assert.deepEqual(priority([hoodie, sneakers], { style: 'sport' }), [0, 2]);
+  assert.deepEqual(priority([shirt, sneakers, jeans], { style: 'simple' }), [0, 2]);
+  assert.deepEqual(priority([shirt, { ...jeans, subtype: 'trousers' }], { event: 'daily', style: 'classic' }), [0, 2]);
+  for (const style of ['simple', 'sport', 'classic']) {
+    assert.ok(isRankingRequest({ version: '1', candidates, context: { style } }));
+    assert.ok(isRankingRequest({ version: '1', candidates, context: { event: 'work', style } }));
+  }
+  for (const style of [null, 'Classic', 'constructor', [], 1]) {
+    assert.equal(isRankingRequest({ version: '1', candidates, context: { style } }), false);
+  }
+  const input = [candidates[0], { code: 'C2', garmentIds: [hoodie.id, jeans.id] }];
+  for (const [context, winner] of [[{ style: 'classic' }, 'C1'], [{ event: 'occasion', style: 'classic' }, 'C1'],
+    [{ event: 'school', style: 'classic' }, 'C2'], [{ event: 'work', style: 'sport' }, 'C1']]) {
+    const result = await rankOutfits(input, [shirt, hoodie, jeans], 'key', async () => response([second, first]), context);
+    assert.equal(result.results[0].code, winner);
+  }
+});
+
 test('workFirst', async () => {
   const { priority } = await import('../supabase/functions/_shared/context.ts');
   const workPair = [shirt, { ...jeans, subtype: 'trousers' }];

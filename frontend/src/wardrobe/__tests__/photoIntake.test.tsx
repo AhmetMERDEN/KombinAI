@@ -25,6 +25,7 @@ jest.mock('expo-file-system', () => ({
   File: function (uri: string) { return { delete: () => mockDelete(uri) }; },
 }));
 jest.mock('../wardrobeRepository', () => ({ getWardrobe: jest.fn(), updateGarment: jest.fn() }));
+jest.mock('../../rpc', () => ({ rpc: async () => null }));
 jest.mock('../../favorites/favoriteRepository', () => ({ listFavorites: async () => [] }));
 jest.mock('../preparePhoto', () => ({ preparePhoto: jest.fn(), maxBytes: 5 * 1024 * 1024 }));
 

@@ -47,6 +47,7 @@ beforeEach(() => {
   });
   globalThis.fetch = jest.fn(async (url, options) => {
     const path = String(url);
+    if (path.endsWith('/get_style')) return response(null);
     if (path.includes('/accounts?')) return response([{ id: userId, version: '1', garments: wardrobe }]);
     if (path.includes('/storage/')) return { ok: true, headers: { get: () => 'image/jpeg' },
       arrayBuffer: async () => Uint8Array.of(1).buffer };

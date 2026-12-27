@@ -21,12 +21,12 @@ test('aynı dolapta ters Gemini sırasına rağmen iş ve günlük seçimleri ö
   assert.equal(live.results.length, 2);
 
   // Aynı canlı yanıtı iki seçim için de beklenen kod sonda olacak şekilde oynat.
-  for (const [event, expected] of [['work', 'C1'], ['daily', 'C2']]) {
+  for (const [event, style, expected] of [['work', 'simple', 'C1'], ['daily', 'classic', 'C2']]) {
     const rows = live.results.toSorted((a, b) => Number(a.code === expected) - Number(b.code === expected));
     const fetcher = async () => Response.json({ candidates: [
       { finishReason: 'STOP', content: { parts: [{ text: JSON.stringify(rows) }] } },
     ] });
-    const result = await rankOutfits(candidates, items, key, fetcher, { event });
+    const result = await rankOutfits(candidates, items, key, fetcher, { event, style });
     assert.deepEqual(result.results, [rows[1], rows[0]]);
     assert.equal(result.results[0].code, expected);
   }

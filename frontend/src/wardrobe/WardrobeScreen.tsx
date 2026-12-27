@@ -7,6 +7,7 @@ import {
 
 import { categories, type Category, type WardrobeSnapshot } from '../../../backend/supabase/functions/_shared/domain';
 import type { Account } from '../../session';
+import { useStyle } from '../account/style';
 import { AccountScreen } from '../account/AccountScreen';
 import { FavoritesScreen } from '../favorites/FavoritesScreen';
 import { useFavorites } from '../favorites/useFavorites';
@@ -29,6 +30,8 @@ export function WardrobeScreen({ account, onLogout }: { account: Account; onLogo
   const [single, setSingle] = useState(false);
   const [showAccount, setShowAccount] = useState(false);
   const screen = showFavorites ? 'favorites' : outfit ? 'outfits' : 'wardrobe';
+  const preference = useStyle(account);
+  const refreshStyle = preference.refresh;
   const favorites = useFavorites(account, screen);
   const modalOpen = !!intake || !!selected || screen !== 'wardrobe';
   const { width } = useWindowDimensions();
@@ -52,10 +55,11 @@ export function WardrobeScreen({ account, onLogout }: { account: Account; onLogo
     const subscription = AppState.addEventListener('change', state => {
       if (state !== 'active') return;
       refreshFavorites();
+      void refreshStyle();
       if (screen === 'wardrobe' && !selected && !intake) setAttempt(value => value + 1);
     });
     return () => subscription.remove();
-  }, [screen, selected, intake, refreshFavorites]);
+  }, [screen, selected, intake, refreshFavorites, refreshStyle]);
 
   useEffect(() => {
     if (screen !== 'wardrobe') return;
@@ -80,13 +84,14 @@ export function WardrobeScreen({ account, onLogout }: { account: Account; onLogo
   }, [account, attempt, screen, onLogout]);
 
   const reload = useCallback(() => {
+    void refreshStyle();
     setOutfit(undefined);
     setSnapshot(undefined);
     setFailed(false);
     setSelected(undefined);
     setFilter(null);
     setAttempt(value => value + 1);
-  }, []);
+  }, [refreshStyle]);
 
   const invalidate = useCallback(() => {
     account.invalidateWardrobe();
@@ -94,7 +99,7 @@ export function WardrobeScreen({ account, onLogout }: { account: Account; onLogo
   }, [account, reload]);
 
   if (showAccount) {
-    return <AccountScreen account={account} onClose={() => setShowAccount(false)} onLogout={onLogout} />;
+    return <AccountScreen preference={preference} account={account} onClose={() => setShowAccount(false)} onLogout={onLogout} />;
   }
 
   const items = snapshot?.garments ?? [];
@@ -187,7 +192,7 @@ export function WardrobeScreen({ account, onLogout }: { account: Account; onLogo
           invalidate();
         }} onSuggest={() => { setSelected(undefined); setOutfit({ anchorId: selected.item.id }); }} />}
       {showFavorites && <FavoritesScreen single={single} account={account} favorites={favorites} onClose={() => setShowFavorites(false)} />}
-      {outfit && snapshot && <OutfitScreen account={account} snapshot={snapshot} anchorId={outfit.anchorId} favorites={favorites}
+      {outfit && snapshot && <OutfitScreen style={preference.style} account={account} snapshot={snapshot} anchorId={outfit.anchorId} favorites={favorites}
         onClose={() => setOutfit(undefined)} onStale={invalidate}
         onAdd={() => { setOutfit(undefined); setIntake({}); }} />}
       {!outfit && (

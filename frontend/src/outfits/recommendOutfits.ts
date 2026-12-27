@@ -1,7 +1,8 @@
+import { neutrals } from '../../../backend/supabase/functions/_shared/compatibility';
 import { priority, type Context, type EventKind } from '../../../backend/supabase/functions/_shared/context';
 import { colorNames, subtypeCode, subtypeNames } from '../../../backend/supabase/functions/_shared/domain';
 import type {
-  Category, Color, Garment, RankingRequest, WardrobeSnapshot,
+  Category, Garment, RankingRequest, WardrobeSnapshot,
 } from '../../../backend/supabase/functions/_shared/domain';
 import type { Session } from '../../auth';
 import { key, url } from '../../supabaseConfig';
@@ -16,8 +17,6 @@ export type Recommendation =
   | { status: 'ready' | 'basic' | 'rate_limited'; outfits: Outfit[] }
   | { status: 'missing'; missing: Category[] }
   | { status: 'stale' | 'failed' };
-
-const neutrals = new Set<Color>(['siyah', 'beyaz', 'gri', 'bej', 'kahverengi']);
 
 function colorMatch(garments: Garment[]) {
   const known = garments.map(({ color }) => (colorNames[color] ?? color).toLocaleLowerCase('tr'))
@@ -58,7 +57,7 @@ export async function recommendOutfits(session: Session, snapshot: WardrobeSnaps
   if (!session.accessToken || Date.now() >= session.expiresAt) throw new Error();
 
   const body: RankingRequest = { version: snapshot.version, candidates };
-  if (context.event) body.context = context;
+  if (context.event || context.style) body.context = context;
   // Some transports don't settle fetch or response.json() when the request is aborted.
   const aborted = new Promise<null>(resolve => {
     signal.addEventListener('abort', () => resolve(null), { once: true });
@@ -83,14 +82,14 @@ export async function recommendOutfits(session: Session, snapshot: WardrobeSnaps
 
   const basic = candidates.map(({ code, garmentIds }) => {
     const garments = garmentIds.map(id => byId.get(id)!);
-    const [matches = 0] = priority(garments, context);
+    const [matches = 0, style = 0] = priority(garments, context);
     const { score, reason } = colorMatch(garments);
-    if (!matches || !context.event) return { code, garments, matches, score, reason };
+    if (!matches || !context.event) return { code, garments, matches, style, score, reason };
     const labels = garments.flatMap(item => item.subtype && priority([item], context)[0] > 0
       ? [subtypeNames[subtypeCode(item.subtype)]] : []);
     const event = context.event === 'daily' ? 'günlük kullanım' : eventNames[context.event].toLocaleLowerCase('tr');
-    return { code, garments, matches, score, reason: `${labels.join(' ve ')} ${event} için uygun. ${reason}` };
+    return { code, garments, matches, style, score, reason: `${labels.join(' ve ')} ${event} için uygun. ${reason}` };
   });
-  basic.sort((a, b) => b.matches - a.matches || b.score - a.score);
+  basic.sort((a, b) => b.matches - a.matches || b.style - a.style || b.score - a.score);
   return { status: ranking?.status === 'rate_limited' ? 'rate_limited' : 'basic', outfits: basic.slice(0, 3) };
 }
