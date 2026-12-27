@@ -134,6 +134,12 @@ kaydedin ve kartı yeniden açın. Seçtiğiniz parça her sonuçta yer alır.
 etkinliği ve başlangıç parçasını korur. Dolaba dönüp yeni öneri istediğinizde
 etkinliği yeniden seçebilirsiniz.
 
+**Hesap > Stil tercihi** bölümünde **Sade**, **Spor** veya **Klasik** seçin.
+**Tercih yok** kayıtlı stili kaldırır. Diğer cihazdaki değişikliği almak için
+**Stili yenile** düğmesine dokunun veya dolabı yenileyin. Uygulama oturum
+açıldığında ve ön plana geldiğinde de tercihi okur. Çevrimdışıyken bu oturumda
+son alınan tercih kullanılır.
+
 Öneri ekranı en fazla üç farklı kombini kayıtlı fotoğraflarla ve kısa Türkçe
 gerekçelerle gösterir. Tek aday varsa tek sonuç görünür. Eksik kategori
 bildirildiğinde **Parça ekle** fotoğraf ekranını açar. **Dolaba dön**
@@ -163,8 +169,9 @@ isteği için en fazla 15 saniye bekler.
 Bağlantı kesilirse, süre dolarsa, saatlik sınıra ulaşılırsa veya geçerli model
 sonucu gelmezse **Temel öneri** görünür. Uygulama aynı adayları cihazda sıralar.
 Etkinlik seçtiyseniz, kayıtlı alt türlerden etkinliğe uyanların sayısı fazla olan
-kombinler öne çıkar. Eşitlikte, eşleşme yoksa veya etkinlik seçmediyseniz
-uygulama bilinen renkleri karşılaştırır. Önce aynı rengi tekrarlayan kombinleri, ardından nötr
+kombinler öne çıkar. Etkinlik puanları eşitse veya etkinlik seçmediyseniz sunucu ve cihaz
+stil eşleşmelerini sayar. Sade nötr renkleri, Spor kapüşonlu sweatshirt ve spor ayakkabıyı,
+Klasik gömlek ve pantolonu öne çıkarır. Stil eşitse veya tercih yoksa cihaz bilinen renkleri karşılaştırır. Önce aynı rengi tekrarlayan kombinleri, ardından nötr
 renklerle en fazla bir canlı rengi birleştirenleri gösterir. Diğer adaylar da listede
 kalabilir. **Tekrar dene** aynı seçimle sunucudan yeniden sıralama ister.
 

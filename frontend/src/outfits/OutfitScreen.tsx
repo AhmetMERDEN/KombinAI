@@ -6,6 +6,7 @@ import type { Context, EventKind } from '../../../backend/supabase/functions/_sh
 import type { Category, WardrobeSnapshot } from '../../../backend/supabase/functions/_shared/domain';
 import { modelRequestTimeoutMs } from '../../../backend/supabase/functions/_shared/modelTimeout';
 import type { Account } from '../../session';
+import { styleNames, type Style } from '../account/style';
 import type { Favorites } from '../favorites/useFavorites';
 import { OutfitPieces } from '../wardrobe/GarmentCard';
 import { favoriteScore, outfitKey, recentOutfits } from './personalization';
@@ -18,12 +19,14 @@ function missingMessage(missing: Category[], anchor?: Category) {
   return `Kombin oluşturmak için bir ${piece} parça veya tek parça bir kıyafet ekle.`;
 }
 
-export function OutfitScreen({ account, snapshot, anchorId, onClose, onAdd, onStale, favorites }: {
+export function OutfitScreen({ style, account, snapshot, anchorId, onClose, onAdd, onStale, favorites }: {
+  style: Style | null;
   favorites: Favorites;
   account: Account; snapshot: WardrobeSnapshot; anchorId?: string;
   onClose: () => void; onAdd: () => void; onStale: () => void;
 }) {
-  const [result, setResult] = useState<Recommendation>();
+  const [response, setResult] = useState<{ style: Style | null; data: Recommendation }>();
+  const result = response?.style === style ? response.data : undefined;
   const [context, setContext] = useState<Context>();
   const [attempt, setAttempt] = useState(0);
   const shown = useRef(new Set<string>());
@@ -66,19 +69,20 @@ export function OutfitScreen({ account, snapshot, anchorId, onClose, onAdd, onSt
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), modelRequestTimeoutMs);
     let active = true;
-    void account.run(() => recommendOutfits(account.session, snapshot, anchorId, controller.signal, context), data => {
+    void account.run(() => recommendOutfits(account.session, snapshot, anchorId, controller.signal,
+      style ? { ...context, style } : context), data => {
       if (!active) return;
       if (data.status === 'stale') onStale();
-      else setResult(data);
+      else setResult({ style, data });
     }).catch(() => {
-      if (active) setResult({ status: 'failed' });
+      if (active) setResult({ style, data: { status: 'failed' } });
     }).finally(() => clearTimeout(timeout));
     return () => {
       active = false;
       clearTimeout(timeout);
       controller.abort();
     };
-  }, [account, snapshot, anchorId, attempt, onStale, context]);
+  }, [account, snapshot, anchorId, attempt, onStale, context, style]);
 
   return (
     <View style={styles.page} accessibilityViewIsModal>
@@ -90,6 +94,7 @@ export function OutfitScreen({ account, snapshot, anchorId, onClose, onAdd, onSt
           <View>
             <Text accessibilityRole="header" style={styles.title}>Kombin önerileri</Text>
             <Text style={styles.caption}>{anchor ? `Seçilen parça · ${anchor.name}` : 'Tüm dolap'}</Text>
+            {style && <Text style={styles.caption}>Stil · {styleNames[style]}</Text>}
             {context?.event && <Text style={styles.caption}>Etkinlik · {eventNames[context.event]}</Text>}
           </View>
           {!context && (
@@ -130,6 +135,8 @@ export function OutfitScreen({ account, snapshot, anchorId, onClose, onAdd, onSt
               <Text accessibilityLiveRegion="polite" style={styles.heading}>Temel öneri</Text>
               <Text style={styles.body}>{result.status === 'rate_limited'
                 ? 'Saatlik öneri sınırına ulaştın. Daha sonra tekrar dene.'
+                : style && context?.event ? 'Kombinleri cihazında etkinlik, stil ve renk uyumuna göre sıraladık.'
+                : style ? 'Kombinleri cihazında stil ve renk uyumuna göre sıraladık.'
                 : context?.event ? 'Kombinleri cihazında önce etkinliğe, sonra renk uyumuna göre sıraladık.'
                 : 'Kombinleri cihazında renk uyumuna göre sıraladık.'}</Text>
               <Pressable accessibilityRole="button" style={styles.retry} onPress={retry}>

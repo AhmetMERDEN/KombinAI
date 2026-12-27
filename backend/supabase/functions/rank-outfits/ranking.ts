@@ -108,17 +108,17 @@ export async function rankOutfits(candidates: OutfitCandidate[], items: Item[], 
       if (results.length === 3) break;
     }
   }
-  if (!context.event) return results.length ? { status: 'ready', results } : { status: 'fallback' };
+  if (!context.event && !context.style) return results.length ? { status: 'ready', results } : { status: 'fallback' };
 
   const ranked = payload.map(({ code, garments }) => {
-    const [score] = priority(garments, context);
+    const [score, style = 0] = priority(garments, context);
     const index = results.findIndex(row => row.code === code);
     return {
-      code, score, color: colorScore(garments), order: index < 0 ? results.length : index,
+      code, score, style, color: colorScore(garments), order: index < 0 ? results.length : index,
       reason: results[index]?.reason ?? (score > 0
         ? 'Parça seçimi etkinliğe uygun.' : 'Parçalar kombinin temelini oluşturuyor.'),
     };
   });
-  ranked.sort((a, b) => b.score - a.score || b.color - a.color || a.order - b.order);
+  ranked.sort((a, b) => b.score - a.score || b.style - a.style || b.color - a.color || a.order - b.order);
   return { status: 'ready', results: ranked.slice(0, 3).map(({ code, reason }) => ({ code, reason })) };
 }

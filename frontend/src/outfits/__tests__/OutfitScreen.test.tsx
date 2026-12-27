@@ -29,6 +29,7 @@ const single = { status: 'ready', results: [{ code: 'C1', reason }] };
 const press = (name: string) => fireEvent.press(screen.getByRole('button', { name }));
 const original = globalThis.fetch;
 const rank = jest.fn();
+const styleRpc = jest.fn();
 
 function response(data: unknown, status = 200) {
   return { status, ok: status === 200, json: async () => data };
@@ -37,6 +38,7 @@ function response(data: unknown, status = 200) {
 async function open(...garments: Garment[]) {
   const account = new Account({ userId, accessToken: 'session', expiresAt: Date.now() + 300_000 });
   jest.mocked(getWardrobe).mockResolvedValue({ garments, version: '9007199254740993' });
+  styleRpc.mockReset().mockResolvedValue(response(null));
   rank.mockReset().mockResolvedValue(response(single));
   globalThis.fetch = jest.fn(async (url, options) => {
     if (String(url).includes('/storage/')) {
@@ -45,6 +47,7 @@ async function open(...garments: Garment[]) {
       return { ok: true, headers: { get: () => 'image/jpeg' },
         arrayBuffer: async () => new Uint8Array([Number(item.id.slice(-1))]).buffer };
     }
+    if (String(url).endsWith('/get_style') || String(url).endsWith('/set_style')) return styleRpc(url, options);
     return rank(url, options);
   });
   await render(<WardrobeScreen key={account.session.userId} account={account} onLogout={jest.fn()} />);
@@ -391,6 +394,25 @@ test('retryWork', async () => {
   expect(rank).toHaveBeenCalledTimes(2);
   await press('Seçmeden devam et');
   expect(JSON.parse(rank.mock.calls[2][1].body)).not.toHaveProperty('context');
+});
+
+test('hesapta seçilen stil etkinliksiz isteğe eklenir ve yenileme ile kaldırılır', async () => {
+  await open(shirt, jeans);
+  await fireEvent.press(screen.getByText('Hesap'));
+  await fireEvent.press(screen.getByRole('radio', { name: 'Klasik' }));
+  expect(screen.getByRole('radio', { name: 'Klasik', checked: true })).toBeOnTheScreen();
+  await press('Dolaba dön');
+  await press('Kombin öner');
+  await press('Seçmeden devam et');
+  expect(JSON.parse(rank.mock.calls[0][1].body).context).toEqual({ style: 'classic' });
+  await press('Dolaba dön');
+  await fireEvent.press(screen.getByText('Hesap'));
+  await press('Stili yenile');
+  expect(screen.getByRole('radio', { name: 'Tercih yok', checked: true })).toBeOnTheScreen();
+  await press('Dolaba dön');
+  await press('Kombin öner');
+  await press('İş');
+  expect(JSON.parse(rank.mock.calls[1][1].body).context).toEqual({ event: 'work' });
 });
 
 test('eşit etkinlik puanında renk uyumunu ve kayıtlı Türkçe alt türü kullanır', async () => {
