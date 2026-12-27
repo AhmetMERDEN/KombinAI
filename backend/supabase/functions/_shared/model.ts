@@ -1,16 +1,23 @@
 import { Buffer } from 'node:buffer';
-import { categories, isAnalysisOutput, isCategory, type PhotoAnalysis } from './domain.ts';
+import { categories, featureNames, isAnalysisOutput, isCategory, validFeatures,
+  type Category, type GarmentFeatures, type PhotoAnalysis } from './domain.ts';
 import { modelTimeoutMs } from './modelTimeout.ts';
+
+const featureProperties = Object.fromEntries(Object.entries(featureNames).map(([key, names]) => {
+  const code = { type: 'string', enum: Object.keys(names) };
+  return [key, key === 'seasons' ? { type: 'array', items: code, maxItems: code.enum.length } : code];
+}));
 
 const schema = {
   type: 'object',
   additionalProperties: false,
-  required: ['name', 'category', 'color', 'subtype'],
+  required: ['name', 'category', 'color', 'subtype', 'features'],
   properties: {
     name: { type: 'string' },
     category: { type: ['string', 'null'], enum: [...categories, null] },
     color: { type: 'string' },
     subtype: { type: ['string', 'null'] },
+    features: { type: 'object', additionalProperties: false, properties: featureProperties },
   },
 };
 
@@ -21,6 +28,10 @@ color için baskın renk tonunu, subtype için renksiz, kategoriyle uyumlu en ö
 Adı bu renk ve türle tutarlı yaz. Örneğin "Bej Eşofman Altı" için category "bottom",
 color "Bej", subtype "Eşofman Altı" olmalı. Eşofman altını pantolon olarak genelleme.
 Renk belirsizse unknown, tür belirsizse null kullan.
+features içinde görünür kumaş türü (fabricLook), doku (texture), desen (pattern), kalıp (fit),
+mevsimler (seasons, tekrarsız liste) ve stil (style) için yalnız şemadaki kodları öner.
+Belirsiz özellikleri atla, öneri yoksa {} kullan. Ayakkabı ve aksesuarda fit kullanma.
+Lif bileşimi, beden veya kişiye uygunluk çıkarımı yapma.
 Birden fazla parça varsa, görüntü belirsizse veya kategori saptanamıyorsa category ve subtype
 alanlarına null, renge unknown ve ada "Belirsiz" yaz.`;
 
@@ -71,15 +82,34 @@ export async function generateJson({ instructions, part, schema, signal }: Model
   }
 }
 
+function suggestedFeatures(category: Category, features: unknown) {
+  if (!features || typeof features !== 'object' || Array.isArray(features)) return;
+  const suggestions: GarmentFeatures = {};
+  for (const [key, value] of Object.entries(features)) {
+    const candidate = { [key]: value };
+    if (key === 'seasons' && Array.isArray(value)) {
+      candidate.seasons = [...new Set(value)].filter(season =>
+        typeof season === 'string' && Object.hasOwn(featureNames.seasons, season));
+      if (!candidate.seasons.length) continue;
+    }
+    if (validFeatures(category, candidate)) Object.assign(suggestions, candidate);
+  }
+  return Object.keys(suggestions).length ? suggestions : undefined;
+}
+
 export async function analyzePhoto(jpeg: Uint8Array, apiKey: string | undefined,
   fetcher = fetch): Promise<PhotoAnalysis> {
   if (!apiKey?.trim()) return { status: 'retryable' };
-  const labels = await generateJson({
+  const output = await generateJson({
     instructions, schema,
     part: { inlineData: { mimeType: 'image/jpeg', data: Buffer.from(jpeg).toString('base64') } },
   }, apiKey, fetcher);
-  if (labels && typeof labels === 'object' && 'category' in labels &&
-      labels.category != null && !isCategory(labels.category)) return { status: 'invalid_category' };
+  if (!output || typeof output !== 'object') return { status: 'retryable' };
+  const { features, ...labels } = output as Record<string, unknown>;
+  if (labels.category != null && !isCategory(labels.category)) return { status: 'invalid_category' };
   if (!isAnalysisOutput(labels)) return { status: 'retryable' };
-  return labels.category === null ? { status: 'needs_retake' } : { status: 'ready', labels };
+  if (labels.category === null) return { status: 'needs_retake' };
+  const suggestions = suggestedFeatures(labels.category, features);
+  if (suggestions) labels.features = suggestions;
+  return { status: 'ready', labels };
 }
