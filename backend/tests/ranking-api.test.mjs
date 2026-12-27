@@ -26,13 +26,16 @@ test('sıralama yalnızca güncel dolaba ve hesaba ait parçalarla kotayı kulla
   assert.deepEqual((await Promise.all([take(), take()])).sort(), ['rate_limited', 'ready']);
   assert.equal((await send(client)).status, 401);
   assert.equal((await send(owner.headers, { ...input, name: 'Özel' })).status, 400);
+  assert.equal((await send(owner.headers, { ...input, context: { event: 'other' } })).status, 400);
   assert.equal((await send(owner.headers, { ...input, version: '0' })).status, 409);
   assert.equal((await send(owner.headers, 'x'.repeat(16384))).status, 413);
   assert.equal((await send(other.headers)).status, 409);
+  assert.equal((await send(other.headers, { ...input, context: { event: 'work' } })).status, 409);
   const incomplete = { version: '1', candidates: [{ code: 'C1', garmentIds: [shirt.id] }] };
   assert.equal((await send(other.headers, incomplete)).status, 400);
+  assert.equal((await send(other.headers, { ...incomplete, context: { event: 'daily' } })).status, 400);
   const [quota] = await api('/rest/v1/outfit_ranking_limits?account_id=eq.' + other.id, server);
-  assert.equal(quota.attempts.length, 1);
+  assert.equal(quota.attempts.length, 2);
 
   const limited = await send(owner.headers);
   assert.equal(limited.status, 200);
