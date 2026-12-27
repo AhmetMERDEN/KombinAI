@@ -2,6 +2,7 @@ import { buildCandidates } from '../buildCandidates';
 import { outfitKey } from '../personalization';
 import { byCompatibility, exhaustiveTop3, recall, summarize } from '../fixtures/exhaustive';
 import { cases, large, pieces } from '../fixtures/outfitCases';
+import { previousShortlists } from '../fixtures/previousShortlists';
 
 test('ceketli ve ceketsiz tüm 20 × 10 × 5 × 5 varyantı tarar', () => {
   const { count, top } = exhaustiveTop3(large, undefined, byCompatibility);
@@ -31,13 +32,13 @@ test('öncelik puanı geçer ve her kümenin en iyi aksesuarını tutar', () => 
   ]);
 });
 
-test('son sıradaki güçlü çift referansta ilk sırada, eski 24 adayın dışında kalır', () => {
+test('eski listenin kaçırdığı son güçlü çift artık ilk sıradadır', () => {
   const { garments } = cases.find(c => c.name === 'late strong pair')!;
   const { top } = exhaustiveTop3(garments, undefined, byCompatibility);
   expect(outfitKey(top[0])).toBe('bottom01|top26');
   const { candidates } = buildCandidates(garments);
   expect(candidates).toHaveLength(24);
-  expect(candidates.flatMap(c => c.garmentIds)).not.toContain('top26');
+  expect(candidates[0].garmentIds).toEqual(['top26', 'bottom01']);
 });
 
 test('iki adaydan biri %50, boş referans ortalama dışında kalır', () => {
@@ -47,20 +48,20 @@ test('iki adaydan biri %50, boş referans ortalama dışında kalır', () => {
   expect(summarize([null])).toEqual({ mean: null, empty: 1 });
 });
 
-test('sabit dolaplardaki eski kısa listeleri ve bulunma oranlarını kaydeder', () => {
+test('sabit dolaplarda eski yakalama oranını aşar ve ters sırada aynı adayları üretir', () => {
   expect(new Set(cases.map(c => c.name)).size).toBeGreaterThanOrEqual(20);
   const rows = cases.map(({ name, garments, anchorId }) => {
     const { top } = exhaustiveTop3(garments, anchorId, byCompatibility);
     const { candidates } = buildCandidates(garments, anchorId);
-    expect(buildCandidates(garments, anchorId).candidates).toEqual(candidates);
+    expect(buildCandidates([...garments].reverse(), anchorId).candidates).toEqual(candidates);
     const byId = new Map(garments.map(g => [g.id, g]));
     const keys = candidates.map(c => outfitKey(c.garmentIds.map(id => byId.get(id)!)));
     const reference = top.map(outfitKey);
     if (anchorId) for (const row of top) expect(row.map(g => g.id)).toContain(anchorId);
-    return {
-      name, reference, recall: recall(reference, keys),
-      shortlist: candidates.map(c => c.garmentIds.join('+')).join(' '),
-    };
+    const previous = previousShortlists.rows.find(row => row.name === name)!;
+    expect(reference).toEqual(previous.reference);
+    return recall(reference, keys);
   });
-  expect({ rows, ...summarize(rows.map(row => row.recall)) }).toMatchSnapshot();
+  expect(summarize(rows).mean).toBeGreaterThan(previousShortlists.mean);
+  expect(summarize(rows)).toEqual({ mean: 1, empty: 3 });
 });

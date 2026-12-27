@@ -63,7 +63,7 @@ async function requestRanking(session: Session, body: RankingRequest, signal: Ab
 
 export async function recommendOutfits(session: Session, snapshot: WardrobeSnapshot,
   anchorId: string | undefined, signal: AbortSignal, context: Context = {}): Promise<Recommendation> {
-  const { candidates, missing } = buildCandidates(snapshot.garments, anchorId, context.weather);
+  const { candidates, missing } = buildCandidates(snapshot.garments, anchorId, { context });
   if (missing.length) return { status: 'missing', missing };
   if (!candidates.length) return { status: 'stale' };
   if (!session.accessToken || Date.now() >= session.expiresAt) throw new Error();

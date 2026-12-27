@@ -1,7 +1,5 @@
-// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
-
-exports[`sabit dolaplardaki eski kısa listeleri ve bulunma oranlarını kaydeder 1`] = `
-{
+// #81 ölçümü, aday seçimi değişmeden önce kaydedildi.
+export const previousShortlists = {
   "empty": 3,
   "mean": 0.7166666666666666,
   "rows": [
@@ -216,5 +214,4 @@ exports[`sabit dolaplardaki eski kısa listeleri ve bulunma oranlarını kaydede
       "shortlist": "top01+bottom01 top01+bottom02",
     },
   ],
-}
-`;
+};
