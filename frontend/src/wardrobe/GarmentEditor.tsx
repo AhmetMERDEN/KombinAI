@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import {
-  categories, colorNames, colors, subtypes, type Category, type Color, type Garment, type GarmentLabels,
+  categories, colorNames, colors, subtypes, subtypeNames, type Category, type Color, type Garment, type GarmentLabels,
 } from '../../../backend/supabase/functions/_shared/domain';
 import type { Account } from '../../session';
 import { type Deletion, deleteGarment, updateGarment } from './wardrobeRepository';
@@ -16,13 +16,7 @@ export const categoryNames: Record<Category, string> = {
 export { colorNames };
 
 type Subtype = NonNullable<GarmentLabels['subtype']>;
-export const subtypeNames: Record<Subtype, string> = {
-  tshirt: 'Tişört', shirt: 'Gömlek', blouse: 'Bluz', sweater: 'Kazak', hoodie: 'Kapüşonlu sweatshirt',
-  trousers: 'Pantolon', jeans: 'Kot pantolon', shorts: 'Şort', skirt: 'Etek', dress: 'Elbise',
-  jumpsuit: 'Tulum', jacket: 'Ceket', coat: 'Kaban', trench_coat: 'Trençkot', sneakers: 'Spor ayakkabı',
-  boots: 'Bot', sandals: 'Sandalet', heels: 'Topuklu ayakkabı', bag: 'Çanta', belt: 'Kemer',
-  jewelry: 'Takı', hat: 'Şapka', scarf: 'Atkı',
-};
+export { subtypeNames };
 
 function Choice<T extends string>({ label, value, options, names, onChange, disabled }: {
   label: string; value: T; options: readonly T[]; names: Record<T, string>;
@@ -69,7 +63,9 @@ export function GarmentFields({ labels, onChange, disabled }: {
       {!name.trim() && <Text style={styles.error}>Parça adını gir.</Text>}
       <Choice<Category> label="Kategori" value={category} options={categories} names={categoryNames}
         disabled={disabled} onChange={next => {
-          if (category !== next) onChange({ name, category: next, color, subtype: null });
+          if (category === next) return;
+          const { fit, ...features } = labels.features ?? {};
+          onChange({ name, category: next, color, subtype: null, features: fit ? features : labels.features });
         }} />
       <Choice<Color> label="Renk" value={color} options={colors} names={colorNames}
         disabled={disabled} onChange={value => onChange({ ...labels, color: value })} />

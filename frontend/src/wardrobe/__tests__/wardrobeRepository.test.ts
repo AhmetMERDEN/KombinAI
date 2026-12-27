@@ -17,6 +17,20 @@ const originalFetch = globalThis.fetch;
 beforeEach(() => { globalThis.fetch = request.mockReset(); });
 afterEach(() => { globalThis.fetch = originalFetch; });
 
+test('özellikleri okur, günceller ve boş nesneyle temizler', async () => {
+  const saved = { ...item, features: { fit: 'regular' as const } };
+  request.mockResolvedValueOnce({ ok: true, json: async () => [
+    { id: session.userId, version: '2', garments: [saved] },
+  ] });
+  expect((await getWardrobe(session)).garments).toEqual([saved]);
+  expect(request.mock.calls[0][0]).toContain(',features,');
+  for (const features of [saved.features, {}]) {
+    request.mockResolvedValueOnce({ ok: true, json: async () => [{ ...item, features }] });
+    await updateGarment(session, item, { ...item, features });
+    expect(JSON.parse(request.mock.calls.at(-1)[1].body).features).toEqual(features);
+  }
+});
+
 test('sürüm ve parçaları aynı sorguda kayıpsız okur', async () => {
   const snapshot = { version: '9007199254740993', garments: [item] };
   request.mockResolvedValue({ ok: true, json: async () => [{ id: session.userId, ...snapshot }] });

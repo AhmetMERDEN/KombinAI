@@ -160,7 +160,9 @@ test('süresi geçen taslak yerine yeni kimlikle yeniden analiz başlatır', asy
 });
 
 test('düzeltmeleri korur, yanıt kaybolunca aynı taslağı fotoğrafsız yeniden onaylar', async () => {
-  const { send, endpoint } = await analyzeSweater();
+  const { send, endpoint } = await analyzeSweater('Galeriden seç', {
+    ...sweater, features: { fit: 'loose', pattern: 'solid' },
+  });
   await press('Düzelt');
   await fireEvent.changeText(screen.getByLabelText('Parça adı'), ' ');
   expect(screen.getByRole('button', { name: 'Dolaba kaydet' })).toBeDisabled();
@@ -179,6 +181,7 @@ test('düzeltmeleri korur, yanıt kaybolunca aynı taslağı fotoğrafsız yenid
     expect(url).toBe(endpoint);
     expect(JSON.parse(String(init?.body))).toEqual({
       name: 'Mavi ceket', category: 'outerwear', color: 'blue', subtype: 'jacket',
+      features: { pattern: 'solid' },
     });
   }
   expect(send).toHaveBeenCalledTimes(3);
