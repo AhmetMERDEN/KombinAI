@@ -131,12 +131,14 @@ kaydedin ve kartı yeniden açın. Seçtiğiniz parça her sonuçta yer alır.
 
 İsterseniz önce **İl seç** ile il merkezinin güncel sıcaklığını ve yağış durumunu alın.
 İl kodu yalnızca hava servisine gider. Sıralamada konum paylaşılmaz. Hava verisi
-alınamazsa uyarı görünür ve etkinlik ile stil tercihlerinizi kullanabilirsiniz.
+alınamazsa uyarı görünür. İl seçmediyseniz veya hava alınamadıysa isteğe bağlı
+bir mevsim seçebilirsiniz. Seçimi kaldırmak için aynı mevsime tekrar dokunun.
+Güncel hava varsa mevsim kullanılmaz. İkisi de yoksa uygulama mevsim varsaymaz.
 
 İsteği başlatmak için **Günlük**, **İş**, **Okul** veya **Davet** seçin.
 **Seçmeden devam et** etkinlik bilgisi göndermeden öneri alır. **Tekrar dene**
-etkinliği ve başlangıç parçasını korur. Dolaba dönüp yeni öneri istediğinizde
-etkinliği yeniden seçebilirsiniz.
+etkinliği, hava veya mevsim seçimini ve başlangıç parçasını korur. Dolaba dönüp
+yeni öneri istediğinizde etkinlik, il ve mevsim seçimleri sıfırlanır.
 
 **Hesap > Stil tercihi** bölümünde **Sade**, **Spor** veya **Klasik** seçin.
 **Tercih yok** kayıtlı stili kaldırır. Diğer cihazdaki değişikliği almak için
@@ -152,13 +154,20 @@ uygulama sonuçları göstermeden dolabı yeniler.
 
 #### Kombin adayları
 
-`buildCandidates(snapshot.garments, anchorId?, weather?)` bir üst ve altı eşleştirir veya tek
+`buildCandidates(snapshot.garments, anchorId?, { context, season, signals })` bir üst ve altı eşleştirir veya tek
 parça kullanır. Varsa dış giyim, ayakkabı ve aksesuar ekler. Her temele sırayla
 yer verir. Temel başına en fazla dört, toplamda en fazla 24 aday döndürür.
 Yalnızca aksesuarı değiştirmek yeni aday oluşturmaz.
 10 °C altında kabanlı, 25 °C ve üzerinde dış giyimsiz kombinlere öncelik verilir.
 Yağışta bot ve spor ayakkabı sandaletin önüne geçer. Seçtiğiniz parça her zaman korunur.
-Sunucu ve cihaz önce hava durumuna, ardından etkinlik, stil ve renk uyumuna bakar.
+Sunucu ve cihaz sırasıyla hava veya mevsim, etkinlik, stil ve uyum puanına bakar.
+Uyum puanı renk, stil, desen, doku, kumaş görünümü ve kalıp bilgilerini kullanır.
+
+**Favori benzerliğini göster** varsayılan olarak kapalıdır. Açarsanız cihaz
+favori benzerliğini ve son on gösterime göre yeniliği hesaplar. Aday üretimi
+ve sıralama aynı oturum verilerini kullanır. Sunucuya yalnızca aday koduna göre
+iki puan gönderilir (`signalsByCode`). Favori listesi ve gösterim geçmişi
+gönderilmez. Kapatınca geçmiş silinir ve sonraki isteklere puan eklenmez.
 
 `candidates` listesindeki her aday, o çağrıya özgü bir kod ve parça kimlikleri
 taşır. Seçilen parça her adayda bulunur. Parça artık dolapta yoksa hem
@@ -167,20 +176,18 @@ kategorileri bildirir. Örneğin tek gömlek için `bottom` gerekir. Hiç temel
 parçası yoksa üst ve alt eklemek veya tek parça eklemek yeterlidir.
 
 [Sıralama isteği](backend/README.md#kombin-sıralama) dolap sürümünü ve bu adayları
-alır. Sunucu Gemini'ye yalnızca geçici kodları ve kayıtlı etiketleri gönderir.
-Model 8 saniyede yanıt vermezse sunucu `fallback` döndürür. Uygulama sıralama
-isteği için en fazla 15 saniye bekler.
+alır. Mobil uygulama `rankingVersion: 2` gönderir. Sunucu yalnızca ilk üçü
+etkileyen eşitliklerde Gemini'ye geçici kodları ve kayıtlı etiketleri gönderir.
+Model yanıt vermezse sunucu ortak sıralamayı kullanır. Uygulama sıralama
+isteği için en fazla 145 saniye bekler.
 
 #### Temel öneri
 
-Bağlantı kesilirse, süre dolarsa, saatlik sınıra ulaşılırsa veya geçerli model
-sonucu gelmezse **Temel öneri** görünür. Uygulama aynı adayları cihazda sıralar.
-Etkinlik seçtiyseniz, kayıtlı alt türlerden etkinliğe uyanların sayısı fazla olan
-kombinler öne çıkar. Etkinlik puanları eşitse veya etkinlik seçmediyseniz sunucu ve cihaz
-stil eşleşmelerini sayar. Sade nötr renkleri, Spor kapüşonlu sweatshirt ve spor ayakkabıyı,
-Klasik gömlek ve pantolonu öne çıkarır. Stil eşitse veya tercih yoksa cihaz bilinen renkleri karşılaştırır. Önce aynı rengi tekrarlayan kombinleri, ardından nötr
-renklerle en fazla bir canlı rengi birleştirenleri gösterir. Diğer adaylar da listede
-kalabilir. **Tekrar dene** aynı seçimle sunucudan yeniden sıralama ister.
+Bağlantı kesilirse, süre dolarsa, saatlik sınıra ulaşılırsa veya sunucu yanıtı
+eksikse **Temel öneri** görünür. Cihaz isteğin başında sıraladığı ilk üç farklı
+adayı kayıtlı parçalara dayanan Türkçe gerekçelerle gösterir. Eşit puanlı
+adaylar dışında sıra sunucuyla aynıdır. **Tekrar dene** aynı seçimlerle yeni
+bir istek başlatır.
 
 Çevrimdışı denemek için dolabı ve fotoğrafları yükleyin. Uygulamayı kapatmadan
 bağlantıyı kesin, listeyi aşağı çekin ve **Kombin öner** ekranında **İş** seçin.

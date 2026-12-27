@@ -1,9 +1,11 @@
 import { neutrals } from '../../../backend/supabase/functions/_shared/compatibility';
-import { compareScores, isWeather, priority, rankingScores, type Context, type EventKind } from '../../../backend/supabase/functions/_shared/context';
+import { isWeather, priority, type Context, type EventKind } from '../../../backend/supabase/functions/_shared/context';
 import { colorNames, subtypeCode, subtypeNames } from '../../../backend/supabase/functions/_shared/domain';
 import type {
-  Category, Garment, RankingRequest, WardrobeSnapshot,
+  Category, Garment, HybridRanking, RankingRequest, WardrobeSnapshot,
 } from '../../../backend/supabase/functions/_shared/domain';
+import { supportedReasons } from '../../../backend/supabase/functions/_shared/outfitOrder';
+import { favoriteScore, noveltyScore } from './personalization';
 import type { Session } from '../../auth';
 import { key, url } from '../../supabaseConfig';
 import { buildCandidates } from './buildCandidates';
@@ -61,14 +63,30 @@ async function requestRanking(session: Session, body: RankingRequest, signal: Ab
   return { ranking: await response.json() };
 }
 
+type Preferences = {
+  season?: HybridRanking['season'];
+  personalization?: { favoriteOutfits: Garment[][]; recent: string[] };
+};
+
 export async function recommendOutfits(session: Session, snapshot: WardrobeSnapshot,
-  anchorId: string | undefined, signal: AbortSignal, context: Context = {}): Promise<Recommendation> {
-  const { candidates, missing } = buildCandidates(snapshot.garments, anchorId, { context });
+  anchorId: string | undefined, signal: AbortSignal, context: Context = {},
+  { season, personalization }: Preferences = {}): Promise<Recommendation> {
+  const signals = personalization && ((items: Garment[]) => ({
+    favorite: favoriteScore(items, personalization.favoriteOutfits),
+    novelty: noveltyScore(items, personalization.recent),
+  }));
+  const { candidates, missing } = buildCandidates(snapshot.garments, anchorId, { context, season, signals });
   if (missing.length) return { status: 'missing', missing };
   if (!candidates.length) return { status: 'stale' };
   if (!session.accessToken || Date.now() >= session.expiresAt) throw new Error();
 
-  const body: RankingRequest = { version: snapshot.version, candidates };
+  // Codes are local to this request. Only the wardrobe supplies garments and photo paths.
+  const byId = new Map(snapshot.garments.map(item => [item.id, item]));
+  const ordered = candidates.map(({ code, garmentIds }) => ({
+    code, garments: garmentIds.map(id => byId.get(id)!),
+  }));
+  const body: RankingRequest = { rankingVersion: 2, version: snapshot.version, candidates, season };
+  if (signals) body.signalsByCode = Object.fromEntries(ordered.map(({ code, garments }) => [code, signals(garments)]));
   const { event, style, weather } = context;
   if (event || style || weather) {
     body.context = { event, style, weather: weather && { tempC: weather.tempC, rain: weather.rain } };
@@ -81,30 +99,25 @@ export async function recommendOutfits(session: Session, snapshot: WardrobeSnaps
   if (response?.error) return { status: response.error };
   const ranking = response?.ranking;
 
-  // Codes are local to this request. Only the wardrobe supplies garments and photo paths.
-  const byId = new Map(snapshot.garments.map(item => [item.id, item]));
-  const remaining = new Map(candidates.map(candidate => [candidate.code, candidate.garmentIds]));
+  const remaining = new Map(ordered.map(row => [row.code, row.garments]));
   const outfits: Outfit[] = [];
   const results = ranking?.status === 'ready' && Array.isArray(ranking.results) ? ranking.results : [];
+  const limit = Math.min(3, ordered.length);
   for (const row of results) {
-    const ids = remaining.get(row?.code);
-    if (!ids || typeof row.reason !== 'string' || !row.reason.trim() || row.reason.length > 160) continue;
+    const garments = remaining.get(row?.code);
+    if (!garments || !supportedReasons(garments).includes(row.reason)) continue;
     remaining.delete(row.code);
-    outfits.push({ code: row.code, reason: row.reason.trim(), garments: ids.map(id => byId.get(id)!) });
-    if (outfits.length === 3) break;
+    outfits.push({ code: row.code, reason: row.reason, garments });
+    if (outfits.length === limit) return { status: 'ready', outfits };
   }
-  if (outfits.length) return { status: 'ready', outfits };
 
-  const basic = candidates.map(({ code, garmentIds }) => {
-    const garments = garmentIds.map(id => byId.get(id)!);
-    const scores = rankingScores(garments, context);
+  const basic = ordered.slice(0, limit).map(({ code, garments }) => {
     const reason = colorReason(garments);
-    if (!scores.event || !context.event) return { code, garments, ...scores, reason };
+    if (!context.event || priority(garments, { event: context.event })[0] <= 0) return { code, garments, reason };
     const labels = garments.flatMap(item => item.subtype && priority([item], { event: context.event })[0] > 0
       ? [subtypeNames[subtypeCode(item.subtype)]] : []);
     const event = context.event === 'daily' ? 'günlük kullanım' : eventNames[context.event].toLocaleLowerCase('tr');
-    return { code, garments, ...scores, reason: `${labels.join(' ve ')} ${event} için uygun. ${reason}` };
+    return { code, garments, reason: `${labels.join(' ve ')} ${event} için uygun. ${reason}` };
   });
-  basic.sort(compareScores);
-  return { status: ranking?.status === 'rate_limited' ? 'rate_limited' : 'basic', outfits: basic.slice(0, 3) };
+  return { status: ranking?.status === 'rate_limited' ? 'rate_limited' : 'basic', outfits: basic };
 }

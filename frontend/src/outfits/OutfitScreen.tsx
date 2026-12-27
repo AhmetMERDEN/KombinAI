@@ -1,10 +1,10 @@
 import { font, palette } from '../theme';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { ActivityIndicator, BackHandler, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 
 import { provinceOptions } from '../../../backend/supabase/functions/_shared/provinces';
 import type { Context, EventKind, Weather } from '../../../backend/supabase/functions/_shared/context';
-import type { Category, WardrobeSnapshot } from '../../../backend/supabase/functions/_shared/domain';
+import { featureNames, type Category, type HybridRanking, type WardrobeSnapshot } from '../../../backend/supabase/functions/_shared/domain';
 import { modelRequestTimeoutMs } from '../../../backend/supabase/functions/_shared/modelTimeout';
 import type { Account } from '../../session';
 import { styleNames, type Style } from '../account/style';
@@ -12,6 +12,8 @@ import type { Favorites } from '../favorites/useFavorites';
 import { OutfitPieces } from '../wardrobe/GarmentCard';
 import { favoriteScore, outfitKey, recentOutfits } from './personalization';
 import { eventNames, fetchWeather, recommendOutfits, type Recommendation } from './recommendOutfits';
+
+type Season = NonNullable<HybridRanking['season']>;
 
 function missingMessage(missing: Category[], anchor?: Category) {
   if (missing.includes('one_piece')) return 'Kombin oluşturmak için bir üst ve alt ya da tek parça bir kıyafet ekle.';
@@ -28,6 +30,7 @@ export function OutfitScreen({ style, account, snapshot, anchorId, onClose, onAd
 }) {
   const [response, setResult] = useState<{ style: Style | null; data: Recommendation }>();
   const result = response?.style === style ? response.data : undefined;
+  const [season, setSeason] = useState<Season>();
   const [context, setContext] = useState<Context>();
   const [query, setQuery] = useState<string>();
   const [province, setProvince] = useState<typeof provinceOptions[number]>();
@@ -56,7 +59,6 @@ export function OutfitScreen({ style, account, snapshot, anchorId, onClose, onAd
     setContext({ event, weather: weather ?? undefined });
   }
 
-  const [attempt, setAttempt] = useState(0);
   const shown = useRef(new Set<string>());
   const anchor = snapshot.garments.find(item => item.id === anchorId);
   // list_favorites omits style. Use the current wardrobe labels for saved pieces.
@@ -65,9 +67,15 @@ export function OutfitScreen({ style, account, snapshot, anchorId, onClose, onAd
       snapshot.garments.find(garment => garment.id === piece.id) ?? piece))
     : [];
 
+  // Read consent once per request. Favorite edits must not restart an in-flight ranking.
+  const readPersonalization = useEffectEvent(() => {
+    const recent = account.cache.recentOutfits;
+    return favorites.personalized && recent ? { favoriteOutfits, recent } : undefined;
+  });
+
   function retry() {
     setResult(undefined);
-    setAttempt(value => value + 1);
+    start(context?.event);
   }
 
   // Only committed results count. Changing consent must not replay the current cards.
@@ -94,11 +102,12 @@ export function OutfitScreen({ style, account, snapshot, anchorId, onClose, onAd
 
   useEffect(() => {
     if (!context) return;
+    const personalization = readPersonalization();
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), modelRequestTimeoutMs);
     let active = true;
     void account.run(() => recommendOutfits(account.session, snapshot, anchorId, controller.signal,
-      style ? { ...context, style } : context), data => {
+      style ? { ...context, style } : context, { season: context.weather ? undefined : season, personalization }), data => {
       if (!active) return;
       if (data.status === 'stale') onStale();
       else setResult({ style, data });
@@ -110,7 +119,7 @@ export function OutfitScreen({ style, account, snapshot, anchorId, onClose, onAd
       clearTimeout(timeout);
       controller.abort();
     };
-  }, [account, snapshot, anchorId, attempt, onStale, context, style]);
+  }, [account, snapshot, anchorId, context, season, onStale, style]);
 
   return (
     <View style={styles.page} accessibilityViewIsModal>
@@ -124,6 +133,7 @@ export function OutfitScreen({ style, account, snapshot, anchorId, onClose, onAd
             <Text style={styles.caption}>{anchor ? `Seçilen parça · ${anchor.name}` : 'Tüm dolap'}</Text>
             {style && <Text style={styles.caption}>Stil · {styleNames[style]}</Text>}
             {context?.event && <Text style={styles.caption}>Etkinlik · {eventNames[context.event]}</Text>}
+            {context && !context.weather && season && <Text style={styles.caption}>Mevsim · {featureNames.seasons[season]}</Text>}
           </View>
           {(!context || province) && <View>
             {!context && <Text style={styles.heading}>Hava durumu (isteğe bağlı)</Text>}
@@ -167,6 +177,20 @@ export function OutfitScreen({ style, account, snapshot, anchorId, onClose, onAd
               </View>
             )}
           </View>}
+          {!context && !weather && !loadingWeather && query === undefined && (
+            <View style={styles.card}>
+              <Text accessibilityRole="header" style={styles.heading}>Mevsim (isteğe bağlı)</Text>
+              <View style={styles.events}>
+                {(Object.keys(featureNames.seasons) as Season[]).map(value => (
+                  <Pressable key={value} accessibilityRole="button" accessibilityState={{ selected: season === value }}
+                    style={[styles.event, season === value && styles.button]}
+                    onPress={() => setSeason(season === value ? undefined : value)}>
+                    <Text style={season === value ? styles.label : styles.link}>{featureNames.seasons[value]}</Text>
+                  </Pressable>
+                ))}
+              </View>
+            </View>
+          )}
           {!context && (
             <View style={styles.card}>
               <Text accessibilityRole="header" style={styles.heading}>Kombini nerede giyeceksin?</Text>
@@ -186,7 +210,7 @@ export function OutfitScreen({ style, account, snapshot, anchorId, onClose, onAd
           <View style={styles.preference}>
             <View style={{ flex: 1 }}>
               <Text style={styles.body}>Favori benzerliğini göster</Text>
-              <Text style={styles.caption}>Yalnızca bu oturumda, cihazında hesaplanır.</Text>
+              <Text style={styles.caption}>Bu oturumda favori benzerliği ve yenilik puanlarını cihazında hesaplayıp sıralama için sunucuya göndeririz.</Text>
             </View>
             <Switch accessibilityRole="switch" accessibilityLabel="Favori benzerliğini göster"
               value={favorites.personalized} onValueChange={enabled => {
@@ -205,11 +229,9 @@ export function OutfitScreen({ style, account, snapshot, anchorId, onClose, onAd
               <Text accessibilityLiveRegion="polite" style={styles.heading}>Temel öneri</Text>
               <Text style={styles.body}>{result.status === 'rate_limited'
                 ? 'Saatlik öneri sınırına ulaştın. Daha sonra tekrar dene.'
-                : context?.weather ? 'Kombinleri cihazında önce hava durumuna, ardından tercihlerine ve renk uyumuna göre sıraladık.'
-                : style && context?.event ? 'Kombinleri cihazında etkinlik, stil ve renk uyumuna göre sıraladık.'
-                : style ? 'Kombinleri cihazında stil ve renk uyumuna göre sıraladık.'
-                : context?.event ? 'Kombinleri cihazında önce etkinliğe, sonra renk uyumuna göre sıraladık.'
-                : 'Kombinleri cihazında renk uyumuna göre sıraladık.'}</Text>
+                : context?.weather ? 'Kombinleri cihazında sıralarken hava durumuna öncelik verdik.'
+                : season ? 'Kombinleri cihazında sıralarken seçtiğin mevsime öncelik verdik.'
+                : 'Kombinleri cihazında seçimlerine ve parçaların uyumuna göre sıraladık.'}</Text>
               <Pressable accessibilityRole="button" style={styles.retry} onPress={retry}>
                 <Text style={styles.link}>Tekrar dene</Text>
               </Pressable>
