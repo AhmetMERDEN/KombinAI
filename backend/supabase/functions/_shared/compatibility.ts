@@ -7,8 +7,13 @@ const nearby = ['mavi yeşil', 'mavi mor', 'sarı yeşil', 'sarı turuncu',
   'kırmızı turuncu', 'kırmızı pembe', 'mor pembe'];
 const complementary = ['mavi turuncu', 'kırmızı yeşil', 'mor sarı'];
 
+const normalizedColors = new Map<string, string>();
+for (const entry of Object.entries(colorNames)) {
+  normalizedColors.set(entry[0], entry[1].toLocaleLowerCase('tr'));
+}
+
 export function colorScore(items: readonly Pick<Garment, 'color'>[], hasFeatures = false) {
-  const known = items.map(({ color }) => (colorNames[color] ?? color).toLocaleLowerCase('tr'))
+  const known = items.map(({ color }) => normalizedColors.get(color) ?? color.toLocaleLowerCase('tr'))
     .filter(color => color !== 'bilinmiyor' && color !== 'çok renkli');
   if (known.length < 2) return 50;
   const palette = new Set(known);
