@@ -1,13 +1,13 @@
 import type { Signals } from '../../../backend/supabase/functions/_shared/compatibility';
 import type { Context } from '../../../backend/supabase/functions/_shared/context';
-import type { Category, Garment, OutfitCandidate } from '../../../backend/supabase/functions/_shared/domain';
+import type { Category, Garment, HybridRanking, OutfitCandidate } from '../../../backend/supabase/functions/_shared/domain';
 import { compareOutfits, scoreOutfit, type ScoredOutfit } from '../../../backend/supabase/functions/_shared/outfitOrder';
 
 const maxCandidates = 24;
 const maxPerBase = 4;
 const maxPartial = 8;
 
-type Options = { context?: Context; signals?: (items: Garment[]) => Signals };
+type Options = { context?: Context; season?: HybridRanking['season']; signals?: (items: Garment[]) => Signals };
 
 function keepBest(list: ScoredOutfit[], candidate: ScoredOutfit, limit: number) {
   let i = list.length;
@@ -18,7 +18,7 @@ function keepBest(list: ScoredOutfit[], candidate: ScoredOutfit, limit: number) 
 }
 
 export function buildCandidates(garments: readonly Garment[], anchorId?: string,
-  { context = {}, signals }: Options = {}): { candidates: OutfitCandidate[]; missing: Category[] } {
+  { context = {}, season, signals }: Options = {}): { candidates: OutfitCandidate[]; missing: Category[] } {
   const anchor = garments.find(item => item.id === anchorId);
   if (anchorId !== undefined && !anchor) return { candidates: [], missing: [] };
 
@@ -30,7 +30,7 @@ export function buildCandidates(garments: readonly Garment[], anchorId?: string,
   }
 
   const best: ScoredOutfit[] = [];
-  const score = (items: Garment[]) => scoreOutfit(items, context, signals?.(items));
+  const score = (items: Garment[]) => scoreOutfit(items, context, signals?.(items), season);
 
   function consider(base: Garment[]) {
     const fixed = anchor && !base.includes(anchor) ? [...base, anchor] : base;

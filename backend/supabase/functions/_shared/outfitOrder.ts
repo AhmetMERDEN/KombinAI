@@ -32,3 +32,14 @@ export function compareOutfits(a: ScoredOutfit<RankingItem>, b: ScoredOutfit<Ran
     (a.modelOrder ?? 0) - (b.modelOrder ?? 0) ||
     (a.ids < b.ids ? -1 : a.ids > b.ids ? 1 : 0);
 }
+
+export const onePieceReason = 'Tek parça günlük bir görünüm sunuyor.';
+export const pairReason = 'Üst ve alt günlük kullanım için birbirini tamamlıyor.';
+
+export function supportedReasons(items: RankingItem[]) {
+  const supported = [items.some(item => item.category === 'one_piece') ? onePieceReason : pairReason];
+  if (items.some(item => item.features?.pattern === 'solid')) supported.push('Düz desenli parça görünümü sadeleştiriyor.');
+  if (items.some(item => item.category === 'outerwear')) supported.push('Dış giyim parçası kombine katman ekliyor.');
+  if (items.some(item => item.category === 'footwear')) supported.push('Ayakkabı kombini tamamlıyor.');
+  return supported;
+}

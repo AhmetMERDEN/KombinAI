@@ -24,7 +24,8 @@ const jeans = garment(2, 'Kot', 'bottom');
 const jacket = garment(3, 'Ceket', 'outerwear');
 const coat = garment(4, 'Kaban', 'outerwear');
 const dress = garment(5, 'Elbise', 'one_piece');
-const reason = 'Yakın tonlar yumuşak bir geçiş sağlıyor.';
+const reason = 'Tek parça günlük bir görünüm sunuyor.';
+const pairReason = 'Üst ve alt günlük kullanım için birbirini tamamlıyor.';
 const single = { status: 'ready', results: [{ code: 'C1', reason }] };
 const press = (name: string) => fireEvent.press(screen.getByRole('button', { name }));
 const original = globalThis.fetch;
@@ -41,7 +42,8 @@ async function open(...garments: Garment[]) {
   jest.mocked(getWardrobe).mockResolvedValue({ garments, version: '9007199254740993' });
   styleRpc.mockReset().mockResolvedValue(response(null));
   weather.mockReset();
-  rank.mockReset().mockResolvedValue(response(single));
+  rank.mockReset().mockResolvedValue(response(!garments.some(item => item.category === 'one_piece')
+    ? { status: 'ready', results: [{ code: 'C1', reason: pairReason }] } : single));
   globalThis.fetch = jest.fn(async (url, options) => {
     if (String(url).includes('/storage/')) {
       const item = garments.find(g => String(url).endsWith(g.photoPath));
@@ -198,9 +200,9 @@ test('filtreye rağmen tüm dolabı kullanır ve tek adayın kayıtlı fotoğraf
   expect(url).toBe('https://example.test/functions/v1/rank-outfits');
   expect(options).toMatchObject({ method: 'POST', headers: { apikey: 'test', Authorization: 'Bearer session' } });
   expect(JSON.parse(options.body)).toEqual({
-    version: '9007199254740993', candidates: [{ code: 'C1', garmentIds: [shirt.id, jeans.id] }],
+    rankingVersion: 2, version: '9007199254740993', candidates: [{ code: 'C1', garmentIds: [shirt.id, jeans.id] }],
   });
-  expect(screen.getByText(reason)).toBeOnTheScreen();
+  expect(screen.getByText(pairReason)).toBeOnTheScreen();
   expect(screen.getByLabelText('Gömlek fotoğrafı')).toHaveProp('source', { uri: 'data:image/jpeg;base64,AQ==' });
   expect(screen.getByLabelText('Kot fotoğrafı')).toHaveProp('source', { uri: 'data:image/jpeg;base64,Ag==' });
   expect(screen.queryByText('2. kombin')).toBeNull();
@@ -216,8 +218,9 @@ test('yalnızca ilk üç farklı geçerli adayı sırayla gösterir, her birinde
   rank.mockResolvedValueOnce(response({ status: 'ready', results: [
     { code: 'C0', reason: 'Dolap dışı' }, { code: 'C4', reason, garmentIds: ['foreign'] },
     { code: 'C4', reason: 'Tekrar' }, { code: 'C1', reason: ' ' },
-    { code: 'C1', reason: 'Nötr tonlar sade bir bütünlük sağlıyor.' },
-    { code: 'C2', reason }, { code: 'C3', reason: 'Fazla' },
+    { code: 'C1', reason: 'Ayakkabı kombini tamamlıyor.' },
+    { code: 'C1', reason: pairReason },
+    { code: 'C2', reason: pairReason }, { code: 'C3', reason: 'Fazla' },
   ] }));
   await press('Bu parçayla kombin öner');
   await press('Seçmeden devam et');
@@ -226,7 +229,7 @@ test('yalnızca ilk üç farklı geçerli adayı sırayla gösterir, her birinde
     const result = within(screen.getByTestId(`outfit-${index + 1}`));
     expect(result.getByText(name)).toBeOnTheScreen();
     expect(result.getByLabelText('Ceket fotoğrafı')).toBeOnTheScreen();
-    expect(result.getByText(index === 1 ? 'Nötr tonlar sade bir bütünlük sağlıyor.' : reason)).toBeOnTheScreen();
+    expect(result.getByText(index === 0 ? reason : pairReason)).toBeOnTheScreen();
   }
   expect(screen.queryByText(/Kaban|Dolap dışı|Tekrar|Fazla|Şort/)).toBeNull();
 });
@@ -379,6 +382,67 @@ async function selectAnkara() {
   await fireEvent.changeText(screen.getByLabelText('İl ara'), 'ank');
   await press('Ankara');
 }
+
+const winterDress: Garment = { ...garment(6, 'Kışlık', 'one_piece'), features: { seasons: ['winter'] } };
+
+test.each([response(single), response({}, 429), response({}, 408), new TypeError('offline')])(
+  'eksik yanıt, kota ve bağlantı sorunlarında mevsim sırasını korur (%#)', async reply => {
+    await open(dress, winterDress);
+    if (reply instanceof Error) rank.mockRejectedValueOnce(reply);
+    else rank.mockResolvedValueOnce(reply);
+    await press('Kombin öner');
+    await press('Kış');
+    await press('İş');
+    expect(JSON.parse(rank.mock.calls[0][1].body)).toMatchObject({
+      rankingVersion: 2, season: 'winter', context: { event: 'work' },
+      candidates: [{ code: 'C1', garmentIds: [winterDress.id] }, { code: 'C2', garmentIds: [dress.id] }],
+    });
+    expect(within(screen.getByTestId('outfit-1')).getByText('Kışlık')).toBeOnTheScreen();
+    expect(within(screen.getByTestId('outfit-2')).getByText('Elbise')).toBeOnTheScreen();
+    expect(screen.queryByText(reason)).toBeNull();
+    await press('Tekrar dene');
+    expect(rank.mock.calls[1][1].body).toBe(rank.mock.calls[0][1].body);
+    await press('Dolaba dön');
+    await press('Kombin öner');
+    await press('Seçmeden devam et');
+    expect(JSON.parse(rank.mock.calls[2][1].body)).not.toHaveProperty('season');
+  });
+
+test('güncel hava önceki mevsim seçimini geçersiz kılar', async () => {
+  await open(dress, winterDress);
+  weather.mockResolvedValue(response({ tempC: 30, rain: false }));
+  await press('Kombin öner');
+  await press('Kış');
+  await selectAnkara();
+  expect(screen.queryByRole('button', { name: 'Kış' })).toBeNull();
+  await press('Seçmeden devam et');
+  expect(JSON.parse(rank.mock.calls[0][1].body)).not.toHaveProperty('season');
+  expect(within(screen.getByTestId('outfit-1')).getByText('Elbise')).toBeOnTheScreen();
+});
+
+test('adayları izinli oturum puanlarıyla sıralar ve izin kapanınca puan göndermez', async () => {
+  const red = { ...winterDress, color: 'red' };
+  const account = await open(dress, red);
+  jest.mocked(listFavorites).mockResolvedValueOnce([{ id: 'saved', garments: [red] }]);
+  await press('Kombin öner');
+  await fireEvent(consent(), 'valueChange', true);
+  account.setRecentOutfits([dress.id]);
+  let finish!: () => void;
+  rank.mockReturnValueOnce(new Promise(resolve => { finish = () => resolve(response({}, 503)); }));
+  await press('Seçmeden devam et');
+  expect(JSON.parse(rank.mock.calls[0][1].body)).toEqual({
+    version: '9007199254740993', rankingVersion: 2,
+    candidates: [{ code: 'C1', garmentIds: [red.id] }, { code: 'C2', garmentIds: [dress.id] }],
+    signalsByCode: { C1: { favorite: 100, novelty: 100 }, C2: { favorite: 0, novelty: 0 } },
+  });
+  await fireEvent(consent(), 'valueChange', false);
+  await act(async () => finish());
+  expect(rank).toHaveBeenCalledTimes(1);
+  expect(within(screen.getByTestId('outfit-1')).getByText('Kışlık')).toBeOnTheScreen();
+  expect(account.cache.recentOutfits).toBeUndefined();
+  await press('Tekrar dene');
+  expect(JSON.parse(rank.mock.calls[1][1].body)).not.toHaveProperty('signalsByCode');
+});
 
 test.each([9, 10, 24, 25])('%i °C ve yağışta yerel sıralama konumu paylaşmaz', async tempC => {
   await open(dress, jacket, { ...coat, subtype: 'coat' },
