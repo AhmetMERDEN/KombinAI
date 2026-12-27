@@ -39,6 +39,7 @@ type AccountCache = {
   photos: Map<string, Uint8Array>;
   favorites: readonly unknown[];
   suggestions: readonly unknown[];
+  recentOutfits: string[];
 };
 
 const photoBudget = 24 * 1024 * 1024;
@@ -59,6 +60,11 @@ export class Account {
 
   invalidateWardrobe() {
     delete this.cache.wardrobe;
+  }
+
+  setRecentOutfits(keys: string[] | undefined) {
+    if (keys && !this.closed && Date.now() < this.session.expiresAt) this.cache.recentOutfits = keys;
+    else delete this.cache.recentOutfits;
   }
 
   invalidatePhoto(path: string) {

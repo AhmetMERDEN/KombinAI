@@ -1,5 +1,5 @@
 import { font, palette } from '../theme';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, BackHandler, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 
 import type { Category, WardrobeSnapshot } from '../../../backend/supabase/functions/_shared/domain';
@@ -7,7 +7,7 @@ import { modelRequestTimeoutMs } from '../../../backend/supabase/functions/_shar
 import type { Account } from '../../session';
 import type { Favorites } from '../favorites/useFavorites';
 import { OutfitPieces } from '../wardrobe/GarmentCard';
-import { favoriteScore } from './personalization';
+import { favoriteScore, outfitKey, recentOutfits } from './personalization';
 import { recommendOutfits, type Recommendation } from './recommendOutfits';
 
 function missingMessage(missing: Category[], anchor?: Category) {
@@ -24,6 +24,7 @@ export function OutfitScreen({ account, snapshot, anchorId, onClose, onAdd, onSt
 }) {
   const [result, setResult] = useState<Recommendation>();
   const [attempt, setAttempt] = useState(0);
+  const shown = useRef(new Set<string>());
   const anchor = snapshot.garments.find(item => item.id === anchorId);
   // list_favorites omits style. Use the current wardrobe labels for saved pieces.
   const favoriteOutfits = favorites.personalized && !favorites.loading && favorites.items?.length
@@ -35,6 +36,20 @@ export function OutfitScreen({ account, snapshot, anchorId, onClose, onAdd, onSt
     setResult(undefined);
     setAttempt(value => value + 1);
   }
+
+  // Only committed results count. Changing consent must not replay the current cards.
+  useEffect(() => {
+    const recent = account.cache.recentOutfits;
+    if (!recent || !result || !('outfits' in result)) return;
+    const added: string[] = [];
+    for (const { garments } of result.outfits) {
+      const key = outfitKey(garments);
+      if (shown.current.has(key)) continue;
+      shown.current.add(key);
+      added.push(key);
+    }
+    account.setRecentOutfits(recentOutfits(recent, added));
+  }, [account, result]);
 
   useEffect(() => {
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -79,7 +94,10 @@ export function OutfitScreen({ account, snapshot, anchorId, onClose, onAdd, onSt
               <Text style={styles.caption}>Yalnızca bu oturumda, cihazında hesaplanır.</Text>
             </View>
             <Switch accessibilityRole="switch" accessibilityLabel="Favori benzerliğini göster"
-              value={favorites.personalized} onValueChange={favorites.setPersonalized} />
+              value={favorites.personalized} onValueChange={enabled => {
+                if (!enabled) shown.current.clear();
+                favorites.setPersonalized(enabled);
+              }} />
           </View>
           {!result && (
             <View style={styles.card}>
