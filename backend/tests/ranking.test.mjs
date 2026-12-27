@@ -17,7 +17,58 @@ const response = results => Response.json({ candidates: [
   { finishReason: 'STOP', content: { parts: [{ text: JSON.stringify(results) }] } },
 ] });
 
-test('yalnızca sürüm, geçici kodlar ve sınırlı sayıda parça kimliği kabul edilir', () => {
+test('workFirst', async () => {
+  const { priority } = await import('../supabase/functions/_shared/context.ts');
+  const workPair = [shirt, { ...jeans, subtype: 'trousers' }];
+  assert.deepEqual(priority(workPair, { event: 'work' }), [2]);
+  const valid = { version: '1', candidates };
+  assert.equal(isRankingRequest({ ...valid, context: { event: 'other' } }), false);
+  assert.deepEqual(priority([shirt, jeans], { event: 'work' }), [1]);
+  assert.deepEqual(priority([dress], { event: 'occasion' }), [1]);
+  assert.deepEqual(priority([{ ...shirt, subtype: 'Bluz' }, workPair[1]], { event: 'occasion' }), [2]);
+  assert.deepEqual(priority([{ ...shirt, subtype: 'hoodie' }, { ...jeans, subtype: 'jeans' }],
+    { event: 'school' }), [2]);
+});
+
+test('bağlam yalnızca bilinen etkinlikleri kabul eder', () => {
+  const valid = { version: '1', candidates };
+  for (const event of ['daily', 'work', 'school', 'occasion']) {
+    assert.ok(isRankingRequest({ ...valid, context: { event } }));
+  }
+  assert.ok(isRankingRequest({ ...valid, context: {} }));
+  for (const context of [null, [], 'work', { event: null }, { event: 'constructor' },
+    { event: 'work', extra: true }, { weather: 'sun' }]) {
+    assert.equal(isRankingRequest({ ...valid, context }), false);
+  }
+  assert.equal(isRankingRequest({ ...valid, context: {}, extra: true }), false);
+});
+
+test('etkinlik, renk ve eşitlikte model sırası uygulanır, eksikler geçerli kodlarla tamamlanır', async () => {
+  const trousers = { ...jeans, subtype: 'trousers' };
+  const tshirt = { ...shirt, id: crypto.randomUUID(), subtype: 'tshirt', color: 'black' };
+  const denim = { ...jeans, id: crypto.randomUUID(), subtype: 'jeans' };
+  const items = [shirt, trousers, tshirt, denim];
+  const input = [[shirt, trousers], [tshirt, denim], [shirt, denim], [tshirt, trousers]]
+    .map((pair, i) => ({ code: 'C' + (i + 1), garmentIds: pair.map(item => item.id) }));
+  const fetcher = async () => response([second, { ...first, code: 'C3' }, { ...first, code: 'C9' }]);
+  for (const [event, expected] of [['work', ['C1', 'C4', 'C3']], ['daily', ['C2', 'C4', 'C3']]]) {
+    const result = await rankOutfits(input, items, 'key', fetcher, { event });
+    assert.deepEqual(result.results.map(row => row.code), expected);
+    assert.ok(result.results.every(row => row.reason.trim()));
+  }
+  const tied = items.map(item => ({ ...item, color: 'black' }));
+  const result = await rankOutfits(input, tied, 'key', async () => response([{ ...first, code: 'C4' }]),
+    { event: 'work' });
+  assert.deepEqual(result.results.map(row => row.code), ['C1', 'C4', 'C3']);
+  assert.equal((await rankOutfits(input, items, undefined, fetch, { event: 'daily' })).results[0].code, 'C2');
+  assert.deepEqual(await rankOutfits(input, items, undefined, fetch, {}), { status: 'fallback' });
+  for (const invalid of [[shirt.id], [shirt.id, crypto.randomUUID()]]) {
+    assert.deepEqual(await rankOutfits([{ code: 'C1', garmentIds: invalid }], items, 'key', fetcher,
+      { event: 'work' }), { status: 'invalid' });
+  }
+});
+
+test('sürüm, geçici kodlar ve sınırlı sayıda parça kimliği doğrulanır', () => {
   const input = { version: '9007199254740993', candidates };
   assert.ok(isRankingRequest(input));
   for (const invalid of [

@@ -19,7 +19,7 @@ Deno.serve(async request => {
     if (data.status === 'rate_limited') return Response.json({ status: 'rate_limited' }, { headers });
     if (data.status !== 'ready' || !Array.isArray(data.garments)) return reject(503);
 
-    const ranking = await rankOutfits(candidates, data.garments, Deno.env.get('GEMINI_API_KEY'));
+    const ranking = await rankOutfits(candidates, data.garments, Deno.env.get('GEMINI_API_KEY'), fetch, input.context);
     if (ranking.status === 'invalid') return reject(400);
 
     // An edit, deletion or account closure also invalidates a pending fallback.

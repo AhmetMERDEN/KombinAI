@@ -1,3 +1,5 @@
+import type { Context } from './context.ts';
+
 export const categories = [
   'top', 'bottom', 'one_piece', 'outerwear', 'footwear', 'accessory',
 ] as const;
@@ -124,7 +126,7 @@ export type OutfitCandidate = {
   garmentIds: string[];
 };
 
-export type RankingRequest = { version: string; candidates: OutfitCandidate[] };
+export type RankingRequest = { version: string; candidates: OutfitCandidate[]; context?: Context };
 export type RankedCandidate = { code: string; reason: string };
 export type OutfitRanking =
   | { status: 'ready'; results: RankedCandidate[] }

@@ -4,6 +4,33 @@ import test from 'node:test';
 import jpeg from 'jpeg-js';
 import { analyzePhoto } from '../supabase/functions/_shared/model.ts';
 import { isAnalysisOutput } from '../supabase/functions/_shared/domain.ts';
+import { rankOutfits } from '../supabase/functions/rank-outfits/ranking.ts';
+
+test('aynı dolapta ters Gemini sırasına rağmen iş ve günlük seçimleri öne çıkar', async () => {
+  const key = process.env.GEMINI_API_KEY?.trim();
+  assert.ok(key, 'GEMINI_API_KEY eksik.');
+  const items = ['shirt', 'trousers', 'tshirt', 'jeans'].map((subtype, i) => ({
+    id: crypto.randomUUID(), category: i % 2 ? 'bottom' : 'top', color: i % 2 ? 'black' : 'white', subtype,
+  }));
+  const candidates = [
+    { code: 'C1', garmentIds: [items[0].id, items[1].id] },
+    { code: 'C2', garmentIds: [items[2].id, items[3].id] },
+  ];
+  const live = await rankOutfits(candidates, items, key);
+  assert.equal(live.status, 'ready');
+  assert.equal(live.results.length, 2);
+
+  // Aynı canlı yanıtı iki seçim için de beklenen kod sonda olacak şekilde oynat.
+  for (const [event, expected] of [['work', 'C1'], ['daily', 'C2']]) {
+    const rows = live.results.toSorted((a, b) => Number(a.code === expected) - Number(b.code === expected));
+    const fetcher = async () => Response.json({ candidates: [
+      { finishReason: 'STOP', content: { parts: [{ text: JSON.stringify(rows) }] } },
+    ] });
+    const result = await rankOutfits(candidates, items, key, fetcher, { event });
+    assert.deepEqual(result.results, [rows[1], rows[0]]);
+    assert.equal(result.results[0].code, expected);
+  }
+});
 
 test('Gemini sentetik tişört için tek çağrıda yalnız izinli özellikler önerir', async t => {
   const key = process.env.GEMINI_API_KEY?.trim();
