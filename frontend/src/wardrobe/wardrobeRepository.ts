@@ -5,7 +5,7 @@ import type { Session } from '../../auth';
 import { ownsPhoto } from '../../photos';
 import { key, url } from '../../supabaseConfig';
 
-const fields = 'id,name,category,color,subtype,photoPath:photo_path,updatedAt:updated_at';
+const fields = 'id,name,category,color,subtype,features,photoPath:photo_path,updatedAt:updated_at';
 
 export class WardrobeUnavailable extends Error {}
 export class InactiveAccount extends Error {}
@@ -42,7 +42,7 @@ async function request(session: Session, query: string, method: 'GET' | 'PATCH' 
 
 function validLabels(labels: GarmentLabels) {
   return typeof labels.name === 'string' && !!labels.name.trim() &&
-    validAttributes(labels.category, labels.color, labels.subtype);
+    validAttributes(labels.category, labels.color, labels.subtype, labels.features);
 }
 
 export function validGarment(session: Session, item: Garment) {
@@ -64,11 +64,11 @@ export async function getWardrobe(session: Session): Promise<WardrobeSnapshot> {
 
 export async function updateGarment(session: Session, item: Garment, labels: GarmentLabels): Promise<Garment> {
   if (!validLabels(labels)) throw new Error();
-  const { name, category, color, subtype } = labels;
+  const { name, category, color, subtype, features } = labels;
   const saved = await request(session,
     `garments?account_id=eq.${encodeURIComponent(session.userId)}&id=eq.${encodeURIComponent(item.id)}` +
     `&updated_at=eq.${encodeURIComponent(item.updatedAt)}&select=${fields}`,
-    'PATCH', { name: name.trim(), category, color, subtype });
+    'PATCH', { name: name.trim(), category, color, subtype, features });
   if (saved.id !== item.id || !validGarment(session, saved)) throw new Error();
   return saved;
 }

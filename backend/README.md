@@ -61,12 +61,39 @@ Migration mevcut Auth kullanıcılarına hesap açar. Yeni kullanıcılar için 
 `auth.users` tetikleyicisi yapar. Yalnızca aktif hesabın sahibi kendi satırlarını
 okuyabilir. Hesap durumu `deleting` olduğunda mevcut oturumun da erişimi kesilir.
 
-İstemci parçada yalnızca `name`, `category`, `color` ve `subtype` alanlarını
+İstemci parçada yalnızca `name`, `category`, `color`, `subtype` ve `features` alanlarını
 güncelleyebilir. Bilinmeyen renk `unknown`, bilinmeyen tür `null` olur.
 Fotoğraf yollarını, kayıt oluşturmayı, favori işlemlerini ve silmeyi sunucu yönetir.
 Sunucu satır politikalarını atlayabildiği için taslak ve favori bağlantılarının
 yabancı anahtarları `account_id` içerir. Böylece farklı hesaplar birbirinin
 parçalarına bağlanamaz.
+
+### İsteğe bağlı parça özellikleri
+
+Önce `20261226000100_garment_features.sql` geçişini uygulayın. Eski parçalar
+`features: {}` döndürür. Taslak onayı, dolap sorgusu ve `take_outfit_ranking`
+aynı nesneyi kullanır. Örneğin `{"pattern":"solid","seasons":["fall","winter"]}`.
+Her alan isteğe bağlıdır. Bilinmeyen anahtarlar, `null` ve liste dışı kodlar reddedilir.
+
+| Alan | İzinli kodlar |
+| --- | --- |
+| fabricLook | knit, denim, leather, suede, satin, woven |
+| texture | smooth, textured, ribbed, fuzzy |
+| pattern | solid, striped, checked, floral, dotted, graphic, animal |
+| fit | slim, regular, loose, oversized |
+| style | casual, classic, sport, formal, street |
+| seasons | spring, summer, fall, winter |
+
+Yalnızca `seasons` tekrarsız bir dizidir. Diğer alanlar tek kod alır.
+`fit` yalnızca `top`, `bottom`, `one_piece` ve `outerwear` için geçerlidir.
+Kategori değiştirirken önceki kalıbı kaldırın. Ortak `domain.ts` içindeki
+`featureNames` Türkçe karşılıkları verir. `colorCode` ve `subtypeCode` bilinen
+Türkçe adları eski kodlara eşler, özgül adları korur.
+
+PATCH isteğinde `features` yoksa kayıtlı değer korunur. Gönderilirse nesnenin
+tamamı değişir. Bir özelliği çıkarmak için kalanları, hepsini silmek için `{}`
+gönderin. Güncellemede mevcut `updated_at` filtresini kullanın. Değişiklik
+`wardrobe_version` değerini artırır ve eski sürümle sıralama reddedilir.
 
 Aktif oturumla Supabase RPC çağrıları yapın. Hesap kimliği oturumdan alınır.
 
@@ -322,6 +349,8 @@ ilk hazır kartı döndürür. Yalnızca sunucu analiz sonucu yazabilir.
 `POST /functions/v1/photo-intake?action=confirm&draftId=<UUIDv4>` aynı oturumu
 kullanır. Gövdesiz istek taslağın etiketlerini onaylar. Düzeltme için
 `application/json` gövdesinde `name`, `category`, `color`, `subtype` gönderin.
+İsteğe bağlı `features` gönderilmezse analizdeki özellikler korunur.
+Kategori değiştiğinde önceki kalıp devralınmaz.
 Ad ve kategori zorunludur. Bilinmeyen renk `unknown`, tür `null` olabilir.
 Renk ve tür eski kodları veya büyük harfle başlayan Türkçe etiketleri kabul eder.
 Etiketler en fazla 60 karakterdir. Harf ve rakam grupları tek boşluk veya

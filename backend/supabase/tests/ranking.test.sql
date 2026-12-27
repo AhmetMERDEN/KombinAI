@@ -25,7 +25,7 @@ select is((select count(*) from generate_series(1, 41)
   'Yalnız geçerli istekler kota tüketir ve ilk 40 istek kabul edilir');
 select is(public.take_outfit_ranking('14000000-0000-4000-8000-000000000002', '1',
   '{14000000-0000-4000-8000-000000000004}')->'garments',
-  '[{"id":"14000000-0000-4000-8000-000000000004","category":"one_piece","color":"red","subtype":null}]'::jsonb,
+  '[{"id":"14000000-0000-4000-8000-000000000004","category":"one_piece","color":"red","subtype":null,"features":{}}]'::jsonb,
   'İkinci hesabın kotası bağımsızdır, yalnızca eşleme ve etiketler döner');
 update public.outfit_ranking_limits set attempts[1] = now() - interval '61 minutes'
   where account_id = '14000000-0000-4000-8000-000000000001';

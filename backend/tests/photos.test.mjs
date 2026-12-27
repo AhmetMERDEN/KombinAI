@@ -97,7 +97,8 @@ test('yalnızca hazır taslak onaylanır, eşzamanlı onay ve tekrar tek fotoğr
     method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' },
     body: labels && JSON.stringify(labels),
   });
-  const labels = { name: 'Kum Beji Eşofman Altı', category: 'bottom', color: 'Kum Beji', subtype: 'Eşofman Altı' };
+  const labels = { name: 'Kum Beji Eşofman Altı', category: 'bottom', color: 'Kum Beji', subtype: 'Eşofman Altı',
+    features: { fit: 'loose', seasons: ['spring', 'fall'] } };
   const uploaded = await fetch(endpoint('analyze'), {
     method: 'POST', headers: { ...owner.headers, 'Content-Type': 'image/jpeg' }, body: jpeg,
   });
@@ -120,7 +121,7 @@ test('yalnızca hazır taslak onaylanır, eşzamanlı onay ve tekrar tek fotoğr
     });
     assert.deepEqual((await retry.json()).labels, labels);
     assert.equal((await confirm(other.headers)).status, 404);
-    for (const invalid of [{ category: null }, { subtype: 'boots' }, { photoPath: 'foreign' }, { name: '' }]) {
+    for (const invalid of [{ category: null }, { subtype: 'boots' }, { features: { fit: 'invalid' } }, { photoPath: 'foreign' }, { name: '' }]) {
       assert.equal((await confirm(owner.headers, { ...labels, ...invalid })).status, 400);
     }
     const responses = await Promise.all([confirm(owner.headers), confirm(owner.headers)]);
@@ -245,9 +246,10 @@ test('etiketler ve dolap sürümü ikinci oturumda günceldir, başka hesap par�
   const [item] = await api('/rest/v1/garments', server, 'POST', {
     account_id: owner.id, name: 'Gömlek', category: 'top', color: 'white',
   });
-  const wardrobe = `/rest/v1/accounts?id=eq.${owner.id}&select=id,version:wardrobe_version::text,garments(id,name,category,color,subtype,photoPath:photo_path,updatedAt:updated_at)&garments.order=updated_at.desc,id`;
+  const wardrobe = `/rest/v1/accounts?id=eq.${owner.id}&select=id,version:wardrobe_version::text,garments(id,name,category,color,subtype,features,photoPath:photo_path,updatedAt:updated_at)&garments.order=updated_at.desc,id`;
   const garment = `/rest/v1/garments?account_id=eq.${owner.id}&id=eq.${item.id}`;
-  const labels = { name: 'Lacivert ceket', category: 'outerwear', color: 'blue', subtype: 'jacket' };
+  const labels = { name: 'Lacivert ceket', category: 'outerwear', color: 'blue', subtype: 'jacket',
+    features: { pattern: 'striped' } };
   const [before] = await api(wardrobe, owner.headers);
   assert.deepEqual(await api(wardrobe, other.headers), []);
   assert.deepEqual(await api(garment, other.headers, 'PATCH', labels), []);
