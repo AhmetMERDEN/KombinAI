@@ -49,3 +49,36 @@ Ağ erişimiyle üçü de aynı çalıştırmada geçti. Kesit testi ayrıca mob
 Emülatörde yeniden üretilebilen ürün hatası görülmedi. Başarısız her adım için beklenen ve gözlenen
 sonucu ayrı GitHub kaydına yazıp ilgili satıra bağla. Kritik hataları yeniden sınamadan pilotu onaylama.
 Yayın öncesi iOS kabulü [#25](https://github.com/AhmetMERDEN/KombinAI/issues/25) üzerinden izlenir.
+
+## #85 · Kör tercih karşılaştırması
+
+Bu çalışma #23 ilk kullanım pilotundan bağımsızdır. 27 Aralık 2026 tarihli kör karşılaştırmanın
+anonim toplamları aşağıdadır.
+
+| Katılımcı | Eski yöntem | Hibrit yöntem | Beraberlik |
+|---:|---:|---:|---:|
+| 1 | 0 | 1 | 0 |
+
+Günlük kullanım için aynı sentetik dolaptan iki yöntemin ilk üç önerisi metin olarak sunuldu.
+Dolapta sırasıyla mavi, kırmızı ve yeşil tişörtler, bej, mavi ve siyah pantolonlar ve
+beyaz spor ayakkabı vardı. Seçili parça, hava bilgisi ve kişisel sinyal kullanılmadı.
+Eksik liste, görüntüleme hatası veya yarım oturum bildirilmedi.
+
+Tek katılımcı ve tek dolapla sonuç genellenemez. Gösterim sırası dengelenemedi.
+Sonraki bağımsız katılımcıya aynı listeler ters sırada sunulmalı.
+[Otomatik yakalama oranı](VERIFICATION.md) kullanıcı oyu sayılmaz.
+
+1. Her katılımcıya tek karşılaştırma sun. Aynı dolap anlık görüntüsü, seçili parça ve bağlamla
+   eski aday üreticisinin (`293ef70`) ve hibrit yöntemin ilk üç
+   önerisini hazırla. Kişisel sinyalleri ve ağ çağrılarını kapat. İki listeyi aynı görsel
+   düzenle göster. Yöntem adlarını, puanları ve açıklamaları gizle.
+2. Uygulayıcı, `frontend/src/outfits/benchmark.ts` içindeki `blindPair(i, eski, hibrit)`
+   ile yalnız A ve B listelerini gösterir. Her dolap ve bağlam için tamamlanan yanıtları
+   sıfırdan say. Çift sırada önce eski, tek sırada önce hibrit gelir. Mümkünse çift sayıda
+   yanıt topla. “Hangisini giymeyi tercih edersiniz?” sorusuna A, B veya eşit yanıtını al.
+3. Her grup için gösterim sırasındaki yanıtları `summarizeVotes(['A', 'B', 'tie'])`
+   biçiminde işle (örnek girdi). Grup toplamlarını birleştir. Yalnız katılımcı, eski,
+   hibrit ve eşit sayılarını yayımla. Kimlik, fotoğraf veya tekil oy saklama.
+4. Aynı listeler de oylanabilir. Eksik listeyi, görüntüleme hatasını ve yarım oturumu oy
+   sayma. Her birini ayrı sayıp nedenini yaz. Örneklem büyüklüğünü, sıra dengesizliğini
+   ve temsil edilmeyen kullanım koşullarını belirt.
