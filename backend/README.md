@@ -16,6 +16,39 @@
 Mobil uygulamanın Supabase istemcisi `frontend/` altında kalır.
 Sunucuya özel anahtarlar mobil uygulamaya eklenmez.
 
+## İl merkezinde güncel hava
+
+Aktif hesabın erişim belirteciyle `POST /functions/v1/weather` çağrısına
+`application/json` biçiminde `{"provinceId":34}` gönderin. Gövde en fazla
+1 KiB olabilir ve yalnızca 1–81 arasında bir tam sayı olan il kodunu içerir.
+Örnek yanıt `{"tempC":7.5,"rain":true}`. GPS gerekmez. İşlev şehir geçmişi
+tutmaz ve yanıtın önbelleğe alınmasını engeller. Geçersiz kod 400, geçersiz
+oturum 401, etkin olmayan hesap 403 döndürür.
+
+[İl listesi](supabase/functions/_shared/provinces.ts) için
+[MEB plaka tablosundaki](https://meb.gov.tr/meb_iys_dosyalar/2020_06/21195531_2020_sozel_bolum_a.pdf#page=8)
+kodlar güncel il adlarıyla eşleştirildi. Koordinatlar 27 Aralık 2026 tarihinde
+[GeoNames Türkiye verisinden](https://download.geonames.org/export/dump/TR.zip)
+alındı (PPLC ve PPLA). [GeoNames](https://www.geonames.org/export/) verileri
+CC BY kapsamında kaynak gösterilerek ticari kullanım dahil yeniden kullanılabilir.
+Hatay, Kocaeli ve Sakarya için sırasıyla Antakya, İzmit ve Adapazarı kullanılır.
+Mobil liste için `provinceOptions` yalnızca `id` ve `name` sunar.
+
+Sunucu [Open-Meteo Forecast API](https://open-meteo.com/en/docs) üzerinden
+yalnızca il merkezinin enlem ve boylamıyla `current=temperature_2m,precipitation`
+ve `timeformat=unixtime` ister. Hesap bilgisi göndermez. Güncel model verisinde
+sıcaklık °C cinsindendir. Kar dahil toplam yağış 0 mm üzerindeyse `rain` doğrudur.
+Gelecek zamanlı, iki saatten eski, eksik veya bozuk veri, sağlayıcı hatası
+ve beş saniyelik süre aşımı 503 döndürür.
+
+[Ücretsiz API](https://open-meteo.com/en/pricing) yalnızca ticari olmayan
+kullanımda anahtarsız ve ücretsizdir. Sınırlar dakikada 600, saatte 5.000,
+günde 10.000 ve ayda 300.000 çağrıdır. Ticari kullanım için ücretli plan,
+müşteri uç noktası ve sunucu anahtarı gerekir. Hava bilgisini gösterirken
+[Open-Meteo](https://open-meteo.com/) kaynağını ve
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) lisansını belirtin.
+Yağış miktarının evet/hayır bilgisine dönüştürüldüğünü açıklayın.
+
 ## Hesaba özel stil tercihi
 
 Oturum açmış istemci tercihe yalnızca RPC üzerinden erişir. İki işlev de
