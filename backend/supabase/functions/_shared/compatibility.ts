@@ -43,7 +43,7 @@ function fitScore(a: string, b: string) {
   return wideA ? 0 : 50;
 }
 
-export function compatibility(items: readonly Garment[], signals: Signals = {}): number {
+export function compatibility(items: readonly Pick<Garment, 'category' | 'color' | 'features'>[], signals: Signals = {}): number {
   const styles: number[] = [];
   const surfaces: number[] = [];
   const fits: number[] = [];
