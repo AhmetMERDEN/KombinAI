@@ -1,5 +1,18 @@
 import { colorCode, type Garment, subtypeCode } from '../../../backend/supabase/functions/_shared/domain';
 
+export function outfitKey(items: Garment[]): string {
+  return items.filter(item => item.category !== 'accessory').map(item => item.id).sort().join('|');
+}
+
+export function recentOutfits(recent: string[], shown: string[]): string[] {
+  return [...recent, ...shown].slice(-10);
+}
+
+export function noveltyScore(items: Garment[], recent: string[]): number {
+  if (!recent.length) return 50;
+  return recent.includes(outfitKey(items)) ? 0 : 100;
+}
+
 function attributes(item: Garment) {
   const color = colorCode(item.color);
   return [

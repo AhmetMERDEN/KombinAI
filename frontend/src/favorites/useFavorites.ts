@@ -14,6 +14,12 @@ export function useFavorites(account: Account, screen: 'wardrobe' | 'outfits' | 
   const writing = useRef(false);
   const refreshAfterWrite = useRef(false);
 
+  useEffect(() => {
+    if (!personalized) return;
+    account.setRecentOutfits([]);
+    return () => account.setRecentOutfits(undefined);
+  }, [account, personalized]);
+
   const refresh = useCallback(() => {
     if (writing.current) {
       refreshAfterWrite.current = true;
