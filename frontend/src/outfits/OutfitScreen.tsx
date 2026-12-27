@@ -1,12 +1,13 @@
 import { font, palette } from '../theme';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, BackHandler, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, BackHandler, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 
 import type { Category, WardrobeSnapshot } from '../../../backend/supabase/functions/_shared/domain';
 import { modelRequestTimeoutMs } from '../../../backend/supabase/functions/_shared/modelTimeout';
 import type { Account } from '../../session';
 import type { Favorites } from '../favorites/useFavorites';
 import { OutfitPieces } from '../wardrobe/GarmentCard';
+import { favoriteScore } from './personalization';
 import { recommendOutfits, type Recommendation } from './recommendOutfits';
 
 function missingMessage(missing: Category[], anchor?: Category) {
@@ -24,6 +25,11 @@ export function OutfitScreen({ account, snapshot, anchorId, onClose, onAdd, onSt
   const [result, setResult] = useState<Recommendation>();
   const [attempt, setAttempt] = useState(0);
   const anchor = snapshot.garments.find(item => item.id === anchorId);
+  // list_favorites omits style. Use the current wardrobe labels for saved pieces.
+  const favoriteOutfits = favorites.personalized && !favorites.loading && favorites.items?.length
+    ? favorites.items.map(item => item.garments.map(piece =>
+      snapshot.garments.find(garment => garment.id === piece.id) ?? piece))
+    : [];
 
   function retry() {
     setResult(undefined);
@@ -67,6 +73,14 @@ export function OutfitScreen({ account, snapshot, anchorId, onClose, onAdd, onSt
             <Text accessibilityRole="header" style={styles.title}>Kombin önerileri</Text>
             <Text style={styles.caption}>{anchor ? `Seçilen parça · ${anchor.name}` : 'Tüm dolap'}</Text>
           </View>
+          <View style={styles.preference}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.body}>Favori benzerliğini göster</Text>
+              <Text style={styles.caption}>Yalnızca bu oturumda, cihazında hesaplanır.</Text>
+            </View>
+            <Switch accessibilityRole="switch" accessibilityLabel="Favori benzerliğini göster"
+              value={favorites.personalized} onValueChange={favorites.setPersonalized} />
+          </View>
           {!result && (
             <View style={styles.card}>
               <ActivityIndicator color={palette.primary} />
@@ -102,6 +116,9 @@ export function OutfitScreen({ account, snapshot, anchorId, onClose, onAdd, onSt
                 <Text accessibilityRole="header" style={styles.heading}>{index + 1}. kombin</Text>
                 <OutfitPieces account={account} garments={garments} />
                 <Text style={styles.body}>{reason}</Text>
+                {favorites.personalized && (
+                  <Text style={styles.caption}>Favori benzerliği · {favoriteScore(garments, favoriteOutfits)}/100</Text>
+                )}
                 {favorites.items && (
                   <Pressable accessibilityRole="button" style={styles.button} disabled={favorites.loading || favorites.saving}
                     onPress={() => void favorites.toggle(garments, saved)}>
@@ -139,6 +156,7 @@ const styles = StyleSheet.create({
   back: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
   link: { fontSize: 16, fontFamily: font.label, color: palette.primary },
   list: { gap: 18, paddingBottom: 48 },
+  preference: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   title: { fontFamily: font.display, fontSize: 34, color: palette.ink },
   caption: { fontFamily: font.body, color: palette.muted, fontSize: 16, marginTop: 6 },
   card: { backgroundColor: palette.white, borderRadius: 16, padding: 16, borderColor: palette.container, borderWidth: 1, gap: 16 },

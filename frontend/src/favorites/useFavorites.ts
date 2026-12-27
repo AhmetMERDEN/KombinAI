@@ -6,6 +6,7 @@ import { type Favorite, listFavorites, removeFavorite, saveFavorite } from './fa
 
 export function useFavorites(account: Account, screen: 'wardrobe' | 'outfits' | 'favorites') {
   const [items, setItems] = useState<Favorite[]>();
+  const [personalized, setPersonalized] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -69,7 +70,7 @@ export function useFavorites(account: Account, screen: 'wardrobe' | 'outfits' | 
     }
   }
 
-  return { items, loading, saving, error, refresh, invalidate, toggle };
+  return { items, loading, saving, error, refresh, invalidate, toggle, personalized, setPersonalized };
 }
 
 export type Favorites = ReturnType<typeof useFavorites>;

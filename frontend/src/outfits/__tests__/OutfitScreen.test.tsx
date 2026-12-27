@@ -3,12 +3,15 @@ import { BackHandler } from 'react-native';
 
 import type { Garment } from '../../../../backend/supabase/functions/_shared/domain';
 import { Account } from '../../../session';
+import { listFavorites, removeFavorite, saveFavorite } from '../../favorites/favoriteRepository';
 import { WardrobeScreen } from '../../wardrobe/WardrobeScreen';
 import { getWardrobe } from '../../wardrobe/wardrobeRepository';
 
 jest.mock('../../../supabaseConfig', () => ({ url: 'https://example.test', key: 'test' }));
 jest.mock('../../wardrobe/wardrobeRepository', () => ({ getWardrobe: jest.fn() }));
-jest.mock('../../favorites/favoriteRepository', () => ({ listFavorites: async () => [] }));
+jest.mock('../../favorites/favoriteRepository', () => ({
+  listFavorites: jest.fn(async () => []), saveFavorite: jest.fn(), removeFavorite: jest.fn(),
+}));
 jest.mock('expo-secure-store', () => ({ getItemAsync: jest.fn(async () => null) }));
 
 const userId = '11111111-1111-4111-8111-111111111111';
@@ -44,10 +47,64 @@ async function open(...garments: Garment[]) {
     }
     return rank(url, options);
   });
-  await render(<WardrobeScreen account={account} onLogout={jest.fn()} />);
+  await render(<WardrobeScreen key={account.session.userId} account={account} onLogout={jest.fn()} />);
 }
 
 afterEach(() => { globalThis.fetch = original; });
+
+const consent = () => screen.getByRole('switch', { name: 'Favori benzerliğini göster' });
+const score = (value: number) => expect(screen.getByText(`Favori benzerliği · ${value}/100`)).toBeOnTheScreen();
+
+test('oturum iznini korur, favori ekleme ve kaldırmayı hemen yansıtır, kapatınca kayıtları korur', async () => {
+  const saved = { id: 'f', garments: [shirt, jeans] };
+  jest.mocked(saveFavorite).mockResolvedValueOnce(saved);
+  await open(shirt, jeans);
+  await press('Kombin öner');
+  expect(consent()).toHaveProp('value', false);
+  await fireEvent(consent(), 'valueChange', true);
+  score(50);
+  await press('Favoriye ekle');
+  score(100);
+  await fireEvent(consent(), 'valueChange', false);
+  expect(screen.queryByText(/Favori benzerliği ·/)).toBeNull();
+  expect(removeFavorite).not.toHaveBeenCalled();
+  await fireEvent(consent(), 'valueChange', true);
+  score(100);
+  await press('Favoriden çıkar');
+  score(50);
+  expect(rank).toHaveBeenCalledTimes(1);
+  await press('Dolaba dön');
+  jest.mocked(listFavorites).mockRejectedValueOnce(new Error());
+  await press('Kombin öner');
+  score(50);
+});
+
+test('kayıtlı favorinin eksik stilini dolaptan alır ve yalnızca izinle gösterir', async () => {
+  const classic: Garment = { ...dress, color: 'unknown', features: { style: 'classic' } };
+  await open(classic);
+  jest.mocked(listFavorites).mockResolvedValueOnce([{ id: 'f', garments: [{ ...dress, color: 'unknown' }] }]);
+  await press('Kombin öner');
+  expect(screen.queryByText(/Favori benzerliği ·/)).toBeNull();
+  await fireEvent(consent(), 'valueChange', true);
+  score(100);
+});
+
+test('hesap değişince izni sıfırlar ve eski hesabın geç favorilerini yok sayar', async () => {
+  await open(shirt, jeans);
+  let finish!: () => void;
+  jest.mocked(listFavorites).mockReturnValueOnce(new Promise(resolve => {
+    finish = () => resolve([{ id: 'old', garments: [shirt, jeans] }]);
+  }));
+  await press('Kombin öner');
+  await fireEvent(consent(), 'valueChange', true);
+  const account = new Account({ userId: 'other', accessToken: 'other', expiresAt: Date.now() + 300_000 });
+  await screen.rerender(<WardrobeScreen key={account.session.userId} account={account} onLogout={jest.fn()} />);
+  await press('Kombin öner');
+  expect(consent()).toHaveProp('value', false);
+  await fireEvent(consent(), 'valueChange', true);
+  await act(async () => finish());
+  score(50);
+});
 
 test('Android geri tuşu öneriyi kapatır ve dolap filtresini korur', async () => {
   const listener = jest.spyOn(BackHandler, 'addEventListener');
