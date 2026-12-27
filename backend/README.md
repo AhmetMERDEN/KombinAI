@@ -16,6 +16,21 @@
 Mobil uygulamanın Supabase istemcisi `frontend/` altında kalır.
 Sunucuya özel anahtarlar mobil uygulamaya eklenmez.
 
+## Hesaba özel stil tercihi
+
+Oturum açmış istemci tercihe yalnızca RPC üzerinden erişir. İki işlev de
+hesabı `auth.uid()` ile belirler. İstemci hesap kimliği göndermez.
+
+- `set_style(value text)` bir değer döndürmez (`void`). `simple`, `sport` veya
+  `classic` aynı hesaptaki tek kaydı oluşturur ya da günceller. Diğer metinler
+  `22023` hatası verir ve önceki tercih korunur. `set_style(null)` satırı siler.
+- `get_style()` aynı hesabın tüm oturumlarında son kaydedilen tercihi
+  `text` olarak döndürür. Tercih yoksa sonuç `null` olur. Başka bir hesap
+  yalnızca kendi tercihini okuyabilir veya sıfırlayabilir.
+- Hesap `deleting` durumuna geçtiğinde `get_style()` artık `null` döndürür.
+  `set_style` sıfırlama dahil tüm yazma isteklerini `42501` ile reddeder.
+  Hesap satırı silindiğinde tercih de otomatik silinir.
+
 ## Hesap silme isteği
 
 `POST /functions/v1/delete-account` için yayımlanabilir anahtarı ve oturumun
