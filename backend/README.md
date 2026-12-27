@@ -340,6 +340,41 @@ doğrular. Bilinmeyen kodları, tekrarları ve hatalı satırları eler.
 çevrimdışı sınar. `npm test` ayrıca yerel oturumları ve son kota hakkı için
 eşzamanlı istekleri sınar. Bu testler Gemini'ye istek göndermez.
 
+### Ortak uyum puanı
+
+[`compatibility(items, signals?)`](supabase/functions/_shared/compatibility.ts)
+cihazda ve sunucuda ağ erişimi olmadan çalışır. Mevcut sıralama akışına henüz
+bağlanmadı. Hesap sahibinin stil tercihi bu puanın dışındadır (#54).
+
+| Ölçüt | Ağırlık | Örnekler ve alt puanlar |
+| --- | ---: | --- |
+| Renk | 40 | Mavi + mavi 100, siyah + bej veya gri + mavi 85, yakın mavi + yeşil ve tamamlayıcı mavi + turuncu 75, diğer çok vurgulu paletler 65 |
+| Parçalar arası stil | 20 | Spor + spor 100, farklı stiller 0 |
+| Desen ve doku | 15 | Düz + çizgili veya pürüzsüz + fitilli 100, aynı belirgin desen veya doku 50, farklı belirgin desenler veya dokular 0 |
+| Kalıp | 10 | Bol üst + dar alt 100, iki bol parça 0, iki normal veya dar parça 50 |
+| Favori | 10 | `favorite` için 0–100 arasında tamsayı |
+| Yenilik | 5 | `novelty` için 0–100 arasında tamsayı |
+
+Renk paletinde bilinmeyen ve çok renkli parçalar sayılmaz. İkiden az bilinen
+renk varsa puan 50 olur. Siyah, beyaz, gri, bej ve kahverengi nötrdür.
+Diğer renkler vurgu sayılır. Karşılaştırılabilir stil, desen, doku, kumaş veya
+kalıp yoksa iki veya daha fazla vurgu her zaman 65 alır. Böylece eski renk
+sırası ve eşitlikleri korunur.
+
+| Çift karşılaştırması | Kural |
+| --- | --- |
+| Desen ve doku | En az bir parça düzse desen 100, en az biri pürüzsüzse doku 100 alır. |
+| Kumaş görünümü | Aynı görünüm veya örgü + denim 100, diğer çiftler 50 alır. Bu değer desen ve doku ortalamasına katılır. |
+| Üst ve alt | Bol ve oversize aynı gruptadır. Dar ve normal diğer gruptadır. Üst ve alt yer değiştirince sonuç değişmez. |
+
+Her parça çifti bir kez değerlendirilir. İki tarafta da bilinen değerler
+karşılaştırılır. Her ölçütün ortalaması en yakın tamsayıya yuvarlanır.
+Karşılaştırma yoksa veya kişisel sinyal geçersiz ya da eksikse 50 kullanılır.
+Ağırlıklı toplam 100'e bölünmez. Tüm alt puanlar 50 ise sonuç 5000,
+yalnız renk 100'e çıkarsa 7000 olur. Aralık 0–10000'dir.
+
+Depo kökünde `node --test backend/tests/compatibility.test.mjs` ile sınayın.
+
 ## Fotoğrafı onaylama
 
 `npm run db:migrate` ile onay işlevlerini yükleyin. Başarılı analizde sunucu
