@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { analyzePhoto } from '../supabase/functions/_shared/model.ts';
+import { featureNames } from '../supabase/functions/_shared/domain.ts';
 
 const photo = Uint8Array.of(255, 216, 255, 217);
 const shirt = { name: 'Mavi gömlek', category: 'top', color: 'blue', subtype: 'shirt' };
@@ -35,6 +36,41 @@ test('Gemini’ye yalnızca JPEG ve talimatları gönderir, doğrulanmış etike
     { inlineData: { mimeType: 'image/jpeg', data: '/9j/2Q==' } },
   ] }]);
   assert.doesNotMatch(request.body, /test-secret|draftId|account_id|photo_path/);
+});
+
+test('tek çağrıda sözlük kodlarını ister ve geçerli önerileri korur', async t => {
+  const labels = { ...shirt, features: {
+    fabricLook: 'woven', texture: 'smooth', pattern: 'striped', fit: 'regular',
+    seasons: ['spring', 'fall'], style: 'classic',
+  } };
+  const fetcher = t.mock.fn(async () => response(labels));
+  assert.deepEqual(await analyzePhoto(photo, 'key', fetcher), { status: 'ready', labels });
+  assert.equal(fetcher.mock.callCount(), 1);
+  const { generationConfig } = JSON.parse(fetcher.mock.calls[0].arguments[1].body);
+  const schema = generationConfig.responseJsonSchema.properties.features;
+  assert.equal(schema.additionalProperties, false);
+  for (const [key, names] of Object.entries(featureNames)) {
+    const field = schema.properties[key];
+    assert.deepEqual((key === 'seasons' ? field.items : field).enum, Object.keys(names));
+  }
+});
+
+test('bozuk öneriler temel etiketleri veya diğer geçerli önerileri engellemez', async () => {
+  const analyze = (features, changes = {}) =>
+    analyzePhoto(photo, 'key', async () => response({ ...shirt, ...changes, features }));
+  assert.deepEqual(await analyze({
+    pattern: 'invalid', texture: 'smooth', seasons: ['summer', 'summer', 'snow', 'fall'],
+    size: 'M', style: 'constructor', fit: ['regular'],
+  }), { status: 'ready', labels: { ...shirt, features: { texture: 'smooth', seasons: ['summer', 'fall'] } } });
+  for (const features of [null, [], 'invalid', { pattern: null }, { seasons: 'summer' }]) {
+    assert.deepEqual(await analyze(features), { status: 'ready', labels: shirt });
+  }
+  const shoes = { ...shirt, category: 'footwear', subtype: 'boots' };
+  assert.deepEqual(await analyze({ fit: 'regular' }, shoes), { status: 'ready', labels: shoes });
+  assert.deepEqual(await analyze({}, { category: 'invalid' }), { status: 'invalid_category' });
+  assert.deepEqual(await analyze({}, { color: 'navy' }), { status: 'retryable' });
+  assert.deepEqual(await analyze({ style: 'sport' }, { category: null, color: 'unknown', subtype: null }),
+    { status: 'needs_retake' });
 });
 
 test('özgün renk ve türü korur', async () => {

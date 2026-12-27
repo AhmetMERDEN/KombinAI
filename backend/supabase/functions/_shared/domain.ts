@@ -54,7 +54,7 @@ export type GarmentFeatures = {
   [K in Exclude<keyof typeof featureNames, 'seasons'>]?: keyof typeof featureNames[K];
 } & { seasons?: (keyof typeof featureNames.seasons)[] };
 
-function validFeatures(category: Category, features: unknown): features is GarmentFeatures {
+export function validFeatures(category: Category, features: unknown): features is GarmentFeatures {
   if (!features || typeof features !== 'object' || Array.isArray(features)) return false;
   return Object.keys(features).every(key => {
     const value = (features as Record<string, unknown>)[key];
