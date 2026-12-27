@@ -9,6 +9,7 @@ import { AppState, Pressable, ScrollView, StyleSheet, Text, TextInput, View } fr
 import { type Session, submitOtp } from './auth';
 import { Account, clearSession, restoreSession, saveSession } from './session';
 import { WardrobeScreen } from './src/wardrobe/WardrobeScreen';
+import { clearInterruptedPhotos } from './src/wardrobe/photoPicker';
 
 export default function App() {
   const [loaded, fontError] = useFonts({ PlayfairDisplay_600SemiBold, Raleway_400Regular, Raleway_600SemiBold });
@@ -23,7 +24,7 @@ export default function App() {
 
   useEffect(() => {
     let active = true;
-    restoreSession().then(session => {
+    Promise.all([restoreSession(), clearInterruptedPhotos()]).then(([session]) => {
       if (!active) return;
       if (session) open(session);
       setStatus('ready');

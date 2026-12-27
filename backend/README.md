@@ -248,6 +248,31 @@ Yerel Supabase ve Edge Functions çalışırken depo kökünden
 | 2 | 2 | 2 | 24,80 |
 | 6 | 5 | 5 | 26,09 |
 
+## Çoklu kırpım taslağı
+
+Mobil uygulamada **Parça ekle** altında **Tek kareden birden fazla parça ekle**
+seçilir. Tespit sonuçları cihazda düzenlenir ve kırpılır. İsteğe bağlı
+`clean-photo` beyaz arka plan üretir. İki işlem de yalnızca KombinAI'da
+bellekte çalışır. Gemini için 24 saatlik silme kanıtı olmadığından çoklu
+akışta model analizi kapalıdır. Kullanıcı etiketleri elle girer.
+
+Her parça için farklı bir UUIDv4 ile aşağıdaki `photo-intake` işlemleri
+kullanılır. Kimlik doğrulama ve JPEG sınırları tek parça ile aynıdır.
+
+- `action=crop&draftId=<UUID>` ham JPEG alır ve `uploaded` döndürür.
+  Analiz veya temizleme başlığı varsa 403 döner.
+- `action=confirm-crop&draftId=<UUID>` doğrulanan JSON etiketleriyle
+  kaydeder. Yanıt kaybolursa aynı UUID ile aynı işlemi tekrarlayın.
+  İlk kayıt korunur. Onay beklerken görüntü ve etiketler kilitlenir.
+- Atlanan veya yeniden kırpılan parça için `discard` çağrılır.
+  Yeni kırpıma yeni UUID verilir.
+
+Sunucu, yüklemeden önce süreyi en fazla 23 saate indirir. Böylece cihaz
+çevrimdışıyken beş dakikalık `cleanup-media` işi için yaklaşık bir saat
+kalır. Fiziksel silme zamanlayıcının ve Storage'ın çalışmasına bağlıdır.
+Yerel testte `node --test backend/tests/cleanup-media.test.mjs` süreyi
+ilerletip temizleyiciyi çağırır. Test barındırılan zamanlayıcıyı çalıştırmaz.
+
 ## Fotoğraf taslağı
 
 Mobil istemci `POST /functions/v1/photo-intake?action=analyze&draftId=<UUIDv4>`

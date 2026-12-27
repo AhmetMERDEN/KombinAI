@@ -1,5 +1,5 @@
 import { fromByteArray } from 'base64-js';
-import { File, Paths } from 'expo-file-system';
+import { Directory, File, Paths } from 'expo-file-system';
 import * as picker from 'expo-image-picker';
 import * as storage from 'expo-secure-store';
 import { Platform } from 'react-native';
@@ -9,6 +9,25 @@ import { preparePhoto } from './preparePhoto';
 
 const pendingKey = 'kombinai.pendingPhoto.v1';
 const options: picker.ImagePickerOptions = { mediaTypes: ['images'], allowsMultipleSelection: false };
+
+// Run before any new picker or encoder work. Preserve Android's pending single photo.
+export async function clearInterruptedPhotos() {
+  const pending = Platform.OS === 'android' && await storage.getItemAsync(pendingKey).catch(() => true);
+  for (const name of ['ImageManipulator', 'ImagePicker']) {
+    if (name === 'ImagePicker' && pending) continue;
+    try {
+      const directory = new Directory(Paths.cache, name);
+      if (!directory.exists) continue;
+      for (const file of directory.list()) {
+        if (file instanceof File && /^[\da-f-]{36}\.(jpe?g|png|heic|heif|webp|avif)$/i.test(file.name)) {
+          try { file.delete(); } catch { /* Retry on next start. */ }
+        }
+      }
+    } catch {
+      // Cache directories may be evicted by the OS.
+    }
+  }
+}
 
 // Expo SDK 58 writes UUID-named copies under ImagePicker. Never delete gallery originals.
 function releasePhoto(uri?: string) {
@@ -23,7 +42,8 @@ function releasePhoto(uri?: string) {
 }
 
 // https://docs.expo.dev/versions/v58.0.0/sdk/imagepicker/#imagepickergetpendingresultasync
-async function select(account: Account, source: 'camera' | 'gallery' | 'pending') {
+async function select(account: Account, source: 'camera' | 'gallery' | 'pending' | 'multi') {
+  if (source === 'multi') return picker.launchImageLibraryAsync(options);
   const owner = `${account.session.userId}.${account.session.expiresAt}`;
   if (source === 'pending') {
     if (Platform.OS !== 'android') return null;
@@ -54,7 +74,7 @@ async function select(account: Account, source: 'camera' | 'gallery' | 'pending'
   }
 }
 
-export async function pickPhoto(account: Account, source: 'camera' | 'gallery' | 'pending',
+export async function pickPhoto(account: Account, source: 'camera' | 'gallery' | 'pending' | 'multi',
   show: (uri: string) => void) {
   await account.run(async () => {
     const result = await select(account, source);

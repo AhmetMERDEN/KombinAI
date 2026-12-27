@@ -67,8 +67,17 @@ Deno.serve(async request => {
     const draftId = query.get('draftId');
     const action = query.get('action');
     if (!draftId || !uuid.test(draftId)) return reject(400);
-    if (action === 'confirm') {
+    if (action === 'confirm' || action === 'confirm-crop') {
       const corrections = await readCorrections(request);
+      if (action === 'confirm-crop') {
+        if (!corrections) return reject(400);
+        // Manual review supplies the labels. A lost response must still reach
+        // confirm_photo, which returns the original garment on retries.
+        const { error } = await server.rpc('record_photo_analysis', {
+          owner_id: user.id, draft_id: draftId, labels: corrections,
+        });
+        if (error) throw error;
+      }
       const { data: garment, error } = await server.rpc('confirm_photo', {
         owner_id: user.id, draft_id: draftId, corrections,
       });
@@ -78,12 +87,14 @@ Deno.serve(async request => {
         headers: { 'Cache-Control': 'no-store' },
       });
     }
-    if (action !== 'analyze' && action !== 'discard') return reject(400);
+    if (action !== 'analyze' && action !== 'discard' && action !== 'crop') return reject(400);
+    if (action === 'crop' && (request.headers.has('X-Photo-Analysis') ||
+        request.headers.has('X-Photo-Cleanup'))) return reject(403);
     const mode = request.headers.get('X-Photo-Cleanup');
     const cleanup = action === 'analyze' && (mode === 'segment' || mode === 'catalog');
     if (cleanup && request.headers.get('X-Photo-Analysis') !== 'gemini') return reject(403);
-    let photo = action === 'analyze' ? await readPhoto(request) : null;
-    if (cleanup && !photo) return reject(400);
+    let photo = action !== 'discard' ? await readPhoto(request) : null;
+    if ((cleanup || action === 'crop') && !photo) return reject(400);
     const digest = photo && await hash(photo.bytes);
 
     async function intake(operation: string, contentHash = digest) {
@@ -104,6 +115,14 @@ Deno.serve(async request => {
     }
 
     const draft = await intake('reserve');
+    if (action === 'crop' && !draft.uploaded) {
+      // Leave an hour for scheduled cleanup, even when the phone goes offline.
+      // A retry must never move the deadline forward.
+      const deadline = new Date(Date.now() + 23 * 3600000).toISOString();
+      const { error } = await server.from('photo_drafts').update({ expires_at: deadline })
+        .eq('account_id', user.id).eq('id', draftId).gt('expires_at', deadline);
+      if (error) throw error;
+    }
     async function storedBytes() {
       const { data, error } = await bucket.download(draft.path);
       if (error || !data) throw reject(503);
@@ -122,6 +141,7 @@ Deno.serve(async request => {
       return bytes;
     }
     if (photo && !draft.uploaded && !cleanup) await upload(photo.bytes);
+    if (action === 'crop') return Response.json({ draftId, status: 'uploaded' });
     // Older clients did not disclose sending photos to Gemini.
     if (request.headers.get('X-Photo-Analysis') !== 'gemini') {
       return Response.json({ draftId, status: 'uploaded', expiresAt: draft.expiresAt });

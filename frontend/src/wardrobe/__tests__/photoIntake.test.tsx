@@ -7,6 +7,7 @@ import { AppState, Platform } from 'react-native';
 import type { GarmentLabels } from '../../../../backend/supabase/functions/_shared/domain';
 import { Account } from '../../../session';
 import { sendDraft } from '../photoDraft';
+import { clearInterruptedPhotos } from '../photoPicker';
 import { preparePhoto } from '../preparePhoto';
 import { WardrobeScreen } from '../WardrobeScreen';
 import { getWardrobe, updateGarment } from '../wardrobeRepository';
@@ -20,9 +21,21 @@ jest.mock('expo-image-picker', () => ({
 }));
 jest.mock('expo-secure-store', () => ({ getItemAsync: jest.fn(), setItemAsync: jest.fn(), deleteItemAsync: jest.fn() }));
 const mockDelete = jest.fn();
+const mockList = jest.fn();
 jest.mock('expo-file-system', () => ({
   Paths: { cache: { uri: 'file:///cache/' } },
-  File: function (uri: string) { return { delete: () => mockDelete(uri) }; },
+  Directory: class {
+    exists = true;
+    name: string;
+    constructor(root: unknown, name: string) { this.name = name; }
+    list() { return mockList(this.name); }
+  },
+  File: class {
+    uri: string;
+    constructor(uri: string) { this.uri = uri; }
+    get name() { return this.uri.split('/').pop(); }
+    delete() { mockDelete(this.uri); }
+  },
 }));
 jest.mock('../wardrobeRepository', () => ({ getWardrobe: jest.fn(), updateGarment: jest.fn() }));
 jest.mock('../../rpc', () => ({ rpc: async () => null }));
@@ -329,6 +342,19 @@ beforeEach(() => {
 afterEach(() => {
   jest.restoreAllMocks();
   globalThis.fetch = originalFetch;
+});
+
+test('açılışta yalnızca yarım kalan Expo kopyalarını temizler', async () => {
+  const { File } = jest.requireMock('expo-file-system');
+  mockList.mockImplementation((folder: string) => [
+    new File(first.replace('ImagePicker', folder)), new File('other.jpg'),
+  ]);
+  await clearInterruptedPhotos();
+  expect(mockDelete.mock.calls.flat()).toEqual([first.replace('ImagePicker', 'ImageManipulator'), first]);
+  mockDelete.mockClear();
+  await storage.setItemAsync('kombinai.pendingPhoto.v1', 'pending');
+  await clearInterruptedPhotos();
+  expect(mockDelete.mock.calls.flat()).toEqual([first.replace('ImagePicker', 'ImageManipulator')]);
 });
 
 async function open(userId = 'a') {
