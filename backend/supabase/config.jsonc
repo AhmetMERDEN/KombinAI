@@ -33,6 +33,7 @@
   "edge_runtime": { "enabled": true },
   "functions": {
     "clean-photo": { "verify_jwt": true },
+    "detect-items": { "verify_jwt": true },
     "weather": { "verify_jwt": true }
   }
 }

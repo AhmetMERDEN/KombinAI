@@ -211,6 +211,43 @@ Yerel Supabase açıkken depo kökünde `node --test backend/tests/clean-photo.t
 çalıştırın. Testler sentetik JPEG üretir, EXIF, renk ve sınırları denetler,
 ayrıca test hesabının taslak ve Storage listelerinin boş kaldığını doğrular.
 
+## Tek karede parça tespiti
+
+`POST /functions/v1/detect-items` için yayımlanabilir anahtar, aktif hesabın
+Bearer belirteci, `Content-Type: image/jpeg` ve kullanıcının bu işlem için
+verdiği onayı bildiren `X-Item-Detection: local` gerekir. Gövde ham JPEG'dir.
+`photo-intake` sınırları geçerlidir (5 MiB, uzun kenar 1600 piksel, 2,56 MP,
+çözme belleği 64 MiB). Oturum yoksa 401, onay veya aktif hesap yoksa 403,
+boş gövdede 400, boyut aşımında 413, geçersiz JPEG veya türde 415 döner.
+
+Başarılı yanıt en fazla beş benzersiz `{ x, y, width, height }` alanı içerir.
+Sol üst köşe ve boyutlar görüntü genişliği ve yüksekliğine göre 0–1 aralığındadır.
+İstemci bu alanları ayrı ayrı düzenleyebilir. Belirsiz sonuç `[]` döndürür.
+Geçici işlem hatasında HTTP 503 ve `{"status":"retryable"}` döner.
+
+Düz zeminde birbirine ve kenarlara değmeyen parçalar kullanın. Yerel işlem
+sol üst piksele göre en az bir RGB kanalında 32'den fazla fark gösteren
+pikselleri dört yönde birleştirir. Kenar zeminden farklıysa sonuç boş kalır.
+Karenin %1'inden küçük bileşenler elenir. Ortalama renk farkı ile kutu
+doluluk oranının çarpımı sıralamayı belirler. Bu yöntem kıyafet türünü
+tanımaz. Gölgeler, desenli zeminler ve bitişik parçalar sonucu bozabilir.
+
+Kaynak yalnızca istek belleğinde işlenir. Taslak, dolap kaydı veya Storage
+nesnesi oluşturulmaz. Harici kopyaların 24 saat içinde silindiğine dair
+kanıt bulunmadığından harici sağlayıcı kapalıdır. Harici API maliyeti sıfırdır.
+
+Yerel Supabase ve Edge Functions çalışırken depo kökünden
+`node --test backend/tests/regions.test.mjs` çalıştırın. Node 24.14.1 ile
+480 × 96 sentetik JPEG'lerde tek çalıştırma ölçümü aşağıdadır. Süre JPEG
+çözme ve tespiti kapsar. Ağ ve test görseli üretimi hariçtir.
+
+| Parça | Beklenen kutu | Konumu tam eşleşen kutu | Süre (ms) |
+| ---: | ---: | ---: | ---: |
+| 0 | 0 | 0 | 19,62 |
+| 1 | 1 | 1 | 13,85 |
+| 2 | 2 | 2 | 24,80 |
+| 6 | 5 | 5 | 26,09 |
+
 ## Fotoğraf taslağı
 
 Mobil istemci `POST /functions/v1/photo-intake?action=analyze&draftId=<UUIDv4>`
