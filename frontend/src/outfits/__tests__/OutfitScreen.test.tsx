@@ -214,10 +214,10 @@ test('yalnızca ilk üç farklı geçerli adayı sırayla gösterir, her birinde
   await press('Dolaba dön');
   await press('Ceket');
   rank.mockResolvedValueOnce(response({ status: 'ready', results: [
-    { code: 'C0', reason: 'Dolap dışı' }, { code: 'C2', reason, garmentIds: ['foreign'] },
-    { code: 'C2', reason: 'Tekrar' }, { code: 'C1', reason: ' ' },
+    { code: 'C0', reason: 'Dolap dışı' }, { code: 'C4', reason, garmentIds: ['foreign'] },
+    { code: 'C4', reason: 'Tekrar' }, { code: 'C1', reason: ' ' },
     { code: 'C1', reason: 'Nötr tonlar sade bir bütünlük sağlıyor.' },
-    { code: 'C3', reason }, { code: 'C4', reason: 'Fazla' },
+    { code: 'C2', reason }, { code: 'C3', reason: 'Fazla' },
   ] }));
   await press('Bu parçayla kombin öner');
   await press('Seçmeden devam et');
@@ -366,7 +366,8 @@ test('aksesuarın rengi bilinmiyorsa üst ve altın renklerini karşılaştırı
   await open(shirt, { ...jeans, color: 'red' }, { ...garment(6, 'Etek', 'bottom'), color: 'gray' },
     { ...garment(7, 'Çanta', 'accessory'), color: 'unknown' });
   rank.mockResolvedValueOnce(response({ status: 'fallback' }));
-  await press('Kombin öner');
+  await press('Çanta');
+  await press('Bu parçayla kombin öner');
   await press('Seçmeden devam et');
   const first = within(screen.getByTestId('outfit-1'));
   expect(first.getByText('Etek')).toBeOnTheScreen();
