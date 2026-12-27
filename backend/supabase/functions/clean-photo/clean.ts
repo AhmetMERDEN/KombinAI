@@ -2,7 +2,7 @@ import jpeg from 'npm:jpeg-js@0.4.4';
 
 export const limit = 5 * 1024 * 1024;
 
-function decode(bytes: Uint8Array) {
+export function decode(bytes: Uint8Array) {
   if (bytes.length > limit) throw new Response(null, { status: 413 });
   try {
     if (bytes.at(-2) !== 255 || bytes.at(-1) !== 217) throw new Error();
