@@ -59,18 +59,21 @@ const score = (value: number) => expect(screen.getByText(`Favori benzerliği · 
 test('tek kombini tekrar sunar, aynı isteğin tekrarını saymaz ve izin kapanınca geçmişi siler', async () => {
   const account = await open(dress);
   await press('Kombin öner');
+  await press('Seçmeden devam et');
   expect(account.cache.recentOutfits).toBeUndefined();
   await fireEvent(consent(), 'valueChange', true);
   expect(account.cache.recentOutfits).toEqual([]);
   await press('Dolaba dön');
   rank.mockRejectedValueOnce(new Error());
   await press('Kombin öner');
+  await press('Seçmeden devam et');
   expect(account.cache.recentOutfits).toEqual([dress.id]);
   await press('Tekrar dene');
   expect(screen.getByText(reason)).toBeOnTheScreen();
   expect(account.cache.recentOutfits).toEqual([dress.id]);
   await press('Dolaba dön');
   await press('Kombin öner');
+  await press('Seçmeden devam et');
   expect(screen.getByText(reason)).toBeOnTheScreen();
   expect(account.cache.recentOutfits).toEqual([dress.id, dress.id]);
   await fireEvent(consent(), 'valueChange', false);
@@ -79,6 +82,7 @@ test('tek kombini tekrar sunar, aynı isteğin tekrarını saymaz ve izin kapan�
   expect(account.cache.recentOutfits).toEqual([]);
   await press('Dolaba dön');
   await press('Kombin öner');
+  await press('Seçmeden devam et');
   expect(account.cache.recentOutfits).toEqual([dress.id]);
   account.close();
   expect(account.cache.recentOutfits).toBeUndefined();
@@ -89,11 +93,13 @@ test('iptal edilen ve eski dolaba ait yanıtları geçmişe eklemez', async () =
   let finish!: () => void;
   rank.mockReturnValueOnce(new Promise(resolve => { finish = () => resolve(response(single)); }));
   await press('Kombin öner');
+  await press('Seçmeden devam et');
   await fireEvent(consent(), 'valueChange', true);
   await press('Dolaba dön');
   await act(async () => finish());
   rank.mockResolvedValueOnce(response(single, 409));
   await press('Kombin öner');
+  await press('Seçmeden devam et');
   expect(account.cache.recentOutfits).toEqual([]);
 });
 
@@ -102,6 +108,7 @@ test('oturum iznini korur, favori ekleme ve kaldırmayı hemen yansıtır, kapat
   jest.mocked(saveFavorite).mockResolvedValueOnce(saved);
   await open(shirt, jeans);
   await press('Kombin öner');
+  await press('Seçmeden devam et');
   expect(consent()).toHaveProp('value', false);
   await fireEvent(consent(), 'valueChange', true);
   score(50);
@@ -118,6 +125,7 @@ test('oturum iznini korur, favori ekleme ve kaldırmayı hemen yansıtır, kapat
   await press('Dolaba dön');
   jest.mocked(listFavorites).mockRejectedValueOnce(new Error());
   await press('Kombin öner');
+  await press('Seçmeden devam et');
   score(50);
 });
 
@@ -126,6 +134,7 @@ test('kayıtlı favorinin eksik stilini dolaptan alır ve yalnızca izinle göst
   await open(classic);
   jest.mocked(listFavorites).mockResolvedValueOnce([{ id: 'f', garments: [{ ...dress, color: 'unknown' }] }]);
   await press('Kombin öner');
+  await press('Seçmeden devam et');
   expect(screen.queryByText(/Favori benzerliği ·/)).toBeNull();
   await fireEvent(consent(), 'valueChange', true);
   score(100);
@@ -134,6 +143,7 @@ test('kayıtlı favorinin eksik stilini dolaptan alır ve yalnızca izinle göst
 test('hesap değişince izni sıfırlar ve eski hesabın geç favorilerini yok sayar', async () => {
   const previous = await open(shirt, jeans);
   await press('Kombin öner');
+  await press('Seçmeden devam et');
   await fireEvent(consent(), 'valueChange', true);
   await press('Dolaba dön');
   let finish!: () => void;
@@ -141,11 +151,13 @@ test('hesap değişince izni sıfırlar ve eski hesabın geç favorilerini yok s
     finish = () => resolve([{ id: 'old', garments: [shirt, jeans] }]);
   }));
   await press('Kombin öner');
+  await press('Seçmeden devam et');
   expect(previous.cache.recentOutfits).toHaveLength(1);
   const account = new Account({ userId: 'other', accessToken: 'other', expiresAt: Date.now() + 300_000 });
   await screen.rerender(<WardrobeScreen key={account.session.userId} account={account} onLogout={jest.fn()} />);
   expect(previous.cache.recentOutfits).toBeUndefined();
   await press('Kombin öner');
+  await press('Seçmeden devam et');
   expect(consent()).toHaveProp('value', false);
   await fireEvent(consent(), 'valueChange', true);
   expect(account.cache.recentOutfits).toEqual([]);
@@ -159,6 +171,7 @@ test('Android geri tuşu öneriyi kapatır ve dolap filtresini korur', async () 
     await open(shirt, jeans);
     await press('Üst');
     await press('Kombin öner');
+    await press('Seçmeden devam et');
     const back = listener.mock.calls.find(([event]) => event === 'hardwareBackPress')?.[1];
     expect(back).toBeDefined();
     await act(async () => { expect(back!({ type: 'hardwareBackPress', timeStamp: 1 })).toBe(true); });
@@ -174,6 +187,7 @@ test('filtreye rağmen tüm dolabı kullanır ve tek adayın kayıtlı fotoğraf
   await open(shirt, jeans);
   await press('Üst');
   await press('Kombin öner');
+  await press('Seçmeden devam et');
   const [url, options] = rank.mock.calls[0];
   expect(url).toBe('https://example.test/functions/v1/rank-outfits');
   expect(options).toMatchObject({ method: 'POST', headers: { apikey: 'test', Authorization: 'Bearer session' } });
@@ -189,6 +203,7 @@ test('filtreye rağmen tüm dolabı kullanır ve tek adayın kayıtlı fotoğraf
 test('yalnızca ilk üç farklı geçerli adayı sırayla gösterir, her birinde seçilen ceket vardır', async () => {
   const account = await open(jacket, coat, shirt, jeans, dress, garment(6, 'Etek', 'bottom'), garment(7, 'Şort', 'bottom'));
   await press('Kombin öner');
+  await press('Seçmeden devam et');
   await fireEvent(consent(), 'valueChange', true);
   await press('Dolaba dön');
   await press('Ceket');
@@ -199,6 +214,7 @@ test('yalnızca ilk üç farklı geçerli adayı sırayla gösterir, her birinde
     { code: 'C3', reason }, { code: 'C4', reason: 'Fazla' },
   ] }));
   await press('Bu parçayla kombin öner');
+  await press('Seçmeden devam et');
   expect(account.cache.recentOutfits).toHaveLength(3);
   for (const [index, name] of ['Elbise', 'Kot', 'Etek'].entries()) {
     const result = within(screen.getByTestId(`outfit-${index + 1}`));
@@ -214,6 +230,7 @@ test.each([
 ] as const)('eksik kategoriyi gösterir ve fotoğraf ekranını açar (%#)', async (items, message) => {
   await open(...items);
   await press('Kombin öner');
+  await press('Seçmeden devam et');
   expect(screen.getByText(message)).toBeOnTheScreen();
   expect(rank).not.toHaveBeenCalled();
   await press('Parça ekle');
@@ -224,6 +241,7 @@ test('seçili gömleği dışarıda bırakacak tek parça seçeneğini sunmaz', 
   await open(shirt, dress);
   await press('Gömlek');
   await press('Bu parçayla kombin öner');
+  await press('Seçmeden devam et');
   expect(screen.getByText(/bir alt parça ekle/)).toBeOnTheScreen();
   expect(screen.queryByText(/tek parça/)).toBeNull();
   expect(rank).not.toHaveBeenCalled();
@@ -235,6 +253,7 @@ test('sürüm çakışmasında dolabı yeniler ve istek sırasında silinen ceke
   let finish!: () => void;
   rank.mockReturnValueOnce(new Promise(resolve => { finish = () => resolve(response(single, 409)); }));
   await press('Bu parçayla kombin öner');
+  await press('Seçmeden devam et');
   expect(screen.getByText(/hazırlanıyor/)).toBeOnTheScreen();
   jest.mocked(getWardrobe).mockResolvedValueOnce({ version: '9007199254740994', garments: [dress] });
   await act(async () => finish());
@@ -249,9 +268,11 @@ test('önceki seçimden geç gelen yanıt yeni kombini değiştirmez', async () 
   rank.mockReturnValueOnce(new Promise(resolve => { finish = () => resolve(response(single, 409)); }));
   await press('Ceket');
   await press('Bu parçayla kombin öner');
+  await press('Seçmeden devam et');
   await press('Dolaba dön');
   await press('Kaban');
   await press('Bu parçayla kombin öner');
+  await press('Seçmeden devam et');
   await act(async () => finish());
   expect(screen.getByText(reason)).toBeOnTheScreen();
   expect(screen.getByLabelText('Kaban fotoğrafı')).toBeOnTheScreen();
@@ -266,6 +287,7 @@ test('kaydedilmemiş değişikliklerle öneri istemez, geçersiz sıralamada yen
   await press('Vazgeç');
   rank.mockResolvedValueOnce(response({ status: 'ready', results: [{ code: 'C2', reason }] }));
   await press('Kombin öner');
+  await press('Seçmeden devam et');
   expect(screen.queryByText(reason)).toBeNull();
   expect(screen.getByText('Temel öneri')).toBeOnTheScreen();
   expect(screen.getByText('Elbise')).toBeOnTheScreen();
@@ -280,6 +302,7 @@ test('çevrimdışıyken seçimi korur, renk uyumuna göre ilk üç adayı kayı
   await press('Gömlek');
   globalThis.fetch = jest.fn().mockRejectedValue(new TypeError('offline'));
   await press('Bu parçayla kombin öner');
+  await press('Seçmeden devam et');
   expect(screen.getByText('Temel öneri')).toBeOnTheScreen();
   expect(globalThis.fetch).toHaveBeenCalledTimes(1);
   for (const [index, name] of ['Şort', 'Etek', 'Kot'].entries()) {
@@ -298,6 +321,7 @@ test.each([
   await open({ ...dress, color: 'unknown' });
   rank.mockResolvedValueOnce(reply);
   await press('Kombin öner');
+  await press('Seçmeden devam et');
   expect(screen.getByText('Temel öneri')).toBeOnTheScreen();
   expect(screen.getByText('Elbise')).toBeOnTheScreen();
   expect(screen.getByRole('button', { name: 'Tekrar dene' })).toBeOnTheScreen();
@@ -310,6 +334,7 @@ test('istemci süresi dolunca temel öneri gösterir ve geç gelen yanıtı yok 
     let finish!: () => void;
     rank.mockReturnValueOnce(new Promise(resolve => { finish = () => resolve(response(single)); }));
     await press('Kombin öner');
+    await press('Seçmeden devam et');
     await act(async () => { jest.advanceTimersByTime(120_000); });
     expect(rank.mock.calls[0][1].signal.aborted).toBe(false);
     await act(async () => { jest.advanceTimersByTime(25_000); });
@@ -326,6 +351,7 @@ test('yetkisiz isteği temel öneriye dönüştürmez', async () => {
   await open(dress);
   rank.mockResolvedValueOnce(response({}, 401));
   await press('Kombin öner');
+  await press('Seçmeden devam et');
   expect(screen.getByText('Kombin önerileri alınamadı.')).toBeOnTheScreen();
   expect(screen.queryByText('Temel öneri')).toBeNull();
 });
@@ -335,7 +361,57 @@ test('aksesuarın rengi bilinmiyorsa üst ve altın renklerini karşılaştırı
     { ...garment(7, 'Çanta', 'accessory'), color: 'unknown' });
   rank.mockResolvedValueOnce(response({ status: 'fallback' }));
   await press('Kombin öner');
+  await press('Seçmeden devam et');
   const first = within(screen.getByTestId('outfit-1'));
   expect(first.getByText('Etek')).toBeOnTheScreen();
   expect(first.getByText('Çanta')).toBeOnTheScreen();
 });
+
+test('retryWork', async () => {
+  const anchorId = jeans.id;
+  await open(garment(6, 'Tişört', 'top'), { ...shirt, subtype: 'shirt', color: 'red' }, jeans, dress);
+  await press('Kot');
+  await press('Bu parçayla kombin öner');
+  expect(rank).not.toHaveBeenCalled();
+  rank.mockRejectedValueOnce(new TypeError('offline'));
+  await press('İş');
+  const first = within(screen.getByTestId('outfit-1'));
+  expect(first.getByText('Gömlek')).toBeOnTheScreen();
+  expect(first.getByText('Kot')).toBeOnTheScreen();
+  expect(first.getByText(/Gömlek.*iş/)).toBeOnTheScreen();
+  const body = JSON.parse(rank.mock.calls[0][1].body);
+  const offlineFirst = body.candidates.find((item: { garmentIds: string[] }) => item.garmentIds.includes(shirt.id));
+  expect(offlineFirst.garmentIds).toContain(anchorId);
+  await press('Tekrar dene');
+  const retryBody = JSON.parse(rank.mock.calls[1][1].body);
+  expect(retryBody.context.event).toBe('work');
+  expect(retryBody).toEqual(body);
+  await press('Dolaba dön');
+  await press('Kombin öner');
+  expect(rank).toHaveBeenCalledTimes(2);
+  await press('Seçmeden devam et');
+  expect(JSON.parse(rank.mock.calls[2][1].body)).not.toHaveProperty('context');
+});
+
+test('eşit etkinlik puanında renk uyumunu ve kayıtlı Türkçe alt türü kullanır', async () => {
+  await open({ ...shirt, subtype: 'Gömlek', color: 'red' },
+    { ...garment(6, 'Mavi üst', 'top'), subtype: 'Gömlek' }, jeans);
+  rank.mockResolvedValueOnce(response({}, 429));
+  await press('Kombin öner');
+  await press('İş');
+  const first = within(screen.getByTestId('outfit-1'));
+  expect(first.getByText('Mavi üst')).toBeOnTheScreen();
+  expect(first.getByText(/Gömlek iş için uygun.*Aynı rengin/)).toBeOnTheScreen();
+});
+
+test.each([['Günlük', 'daily'], ['Okul', 'school'], ['Davet', 'occasion']])(
+  '%s seçimini gönderir, eşleşme yoksa renk uyumunu kullanır', async (label, event) => {
+    await open({ ...shirt, color: 'red' }, garment(6, 'Kazak', 'top'), jeans);
+    rank.mockRejectedValueOnce(new TypeError('offline'));
+    await press('Kombin öner');
+    await press(label);
+    expect(JSON.parse(rank.mock.calls[0][1].body).context).toEqual({ event });
+    const first = within(screen.getByTestId('outfit-1'));
+    expect(first.getByText('Kazak')).toBeOnTheScreen();
+    expect(first.getByText(/Aynı rengin/)).toBeOnTheScreen();
+  });

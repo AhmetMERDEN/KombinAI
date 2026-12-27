@@ -2,13 +2,14 @@ import { font, palette } from '../theme';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, BackHandler, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 
+import type { Context, EventKind } from '../../../backend/supabase/functions/_shared/context';
 import type { Category, WardrobeSnapshot } from '../../../backend/supabase/functions/_shared/domain';
 import { modelRequestTimeoutMs } from '../../../backend/supabase/functions/_shared/modelTimeout';
 import type { Account } from '../../session';
 import type { Favorites } from '../favorites/useFavorites';
 import { OutfitPieces } from '../wardrobe/GarmentCard';
 import { favoriteScore, outfitKey, recentOutfits } from './personalization';
-import { recommendOutfits, type Recommendation } from './recommendOutfits';
+import { eventNames, recommendOutfits, type Recommendation } from './recommendOutfits';
 
 function missingMessage(missing: Category[], anchor?: Category) {
   if (missing.includes('one_piece')) return 'Kombin oluşturmak için bir üst ve alt ya da tek parça bir kıyafet ekle.';
@@ -23,6 +24,7 @@ export function OutfitScreen({ account, snapshot, anchorId, onClose, onAdd, onSt
   onClose: () => void; onAdd: () => void; onStale: () => void;
 }) {
   const [result, setResult] = useState<Recommendation>();
+  const [context, setContext] = useState<Context>();
   const [attempt, setAttempt] = useState(0);
   const shown = useRef(new Set<string>());
   const anchor = snapshot.garments.find(item => item.id === anchorId);
@@ -60,10 +62,11 @@ export function OutfitScreen({ account, snapshot, anchorId, onClose, onAdd, onSt
   }, [onClose]);
 
   useEffect(() => {
+    if (!context) return;
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), modelRequestTimeoutMs);
     let active = true;
-    void account.run(() => recommendOutfits(account.session, snapshot, anchorId, controller.signal), data => {
+    void account.run(() => recommendOutfits(account.session, snapshot, anchorId, controller.signal, context), data => {
       if (!active) return;
       if (data.status === 'stale') onStale();
       else setResult(data);
@@ -75,7 +78,7 @@ export function OutfitScreen({ account, snapshot, anchorId, onClose, onAdd, onSt
       clearTimeout(timeout);
       controller.abort();
     };
-  }, [account, snapshot, anchorId, attempt, onStale]);
+  }, [account, snapshot, anchorId, attempt, onStale, context]);
 
   return (
     <View style={styles.page} accessibilityViewIsModal>
@@ -87,7 +90,24 @@ export function OutfitScreen({ account, snapshot, anchorId, onClose, onAdd, onSt
           <View>
             <Text accessibilityRole="header" style={styles.title}>Kombin önerileri</Text>
             <Text style={styles.caption}>{anchor ? `Seçilen parça · ${anchor.name}` : 'Tüm dolap'}</Text>
+            {context?.event && <Text style={styles.caption}>Etkinlik · {eventNames[context.event]}</Text>}
           </View>
+          {!context && (
+            <View style={styles.card}>
+              <Text accessibilityRole="header" style={styles.heading}>Kombini nerede giyeceksin?</Text>
+              <View style={styles.events}>
+                {(Object.keys(eventNames) as EventKind[]).map(event => (
+                  <Pressable key={event} accessibilityRole="button" style={styles.event}
+                    onPress={() => setContext({ event })}>
+                    <Text style={styles.link}>{eventNames[event]}</Text>
+                  </Pressable>
+                ))}
+              </View>
+              <Pressable accessibilityRole="button" style={styles.button} onPress={() => setContext({})}>
+                <Text style={styles.label}>Seçmeden devam et</Text>
+              </Pressable>
+            </View>
+          )}
           <View style={styles.preference}>
             <View style={{ flex: 1 }}>
               <Text style={styles.body}>Favori benzerliğini göster</Text>
@@ -99,7 +119,7 @@ export function OutfitScreen({ account, snapshot, anchorId, onClose, onAdd, onSt
                 favorites.setPersonalized(enabled);
               }} />
           </View>
-          {!result && (
+          {context && !result && (
             <View style={styles.card}>
               <ActivityIndicator color={palette.primary} />
               <Text accessibilityLiveRegion="polite" style={styles.body}>Kombinlerin hazırlanıyor…</Text>
@@ -110,6 +130,7 @@ export function OutfitScreen({ account, snapshot, anchorId, onClose, onAdd, onSt
               <Text accessibilityLiveRegion="polite" style={styles.heading}>Temel öneri</Text>
               <Text style={styles.body}>{result.status === 'rate_limited'
                 ? 'Saatlik öneri sınırına ulaştın. Daha sonra tekrar dene.'
+                : context?.event ? 'Kombinleri cihazında önce etkinliğe, sonra renk uyumuna göre sıraladık.'
                 : 'Kombinleri cihazında renk uyumuna göre sıraladık.'}</Text>
               <Pressable accessibilityRole="button" style={styles.retry} onPress={retry}>
                 <Text style={styles.link}>Tekrar dene</Text>
@@ -174,6 +195,9 @@ const styles = StyleSheet.create({
   back: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
   link: { fontSize: 16, fontFamily: font.label, color: palette.primary },
   list: { gap: 18, paddingBottom: 48 },
+  events: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  event: { flexBasis: '45%', flexGrow: 1, minHeight: 52, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: palette.low, borderRadius: 12 },
   preference: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   title: { fontFamily: font.display, fontSize: 34, color: palette.ink },
   caption: { fontFamily: font.body, color: palette.muted, fontSize: 16, marginTop: 6 },
