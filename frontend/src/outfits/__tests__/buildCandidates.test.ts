@@ -16,6 +16,30 @@ const dress = item('dress', 'one_piece');
 const jacket = item('jacket', 'outerwear');
 const boots = item('boots', 'footwear');
 const bag = item('bag', 'accessory');
+const coat = { ...item('coat', 'outerwear'), subtype: 'coat' };
+
+test('hotAnchor', () => {
+  const garments = [dress, coat, boots];
+  const hot = { tempC: 25, rain: false };
+  const hotUnanchored = buildCandidates(garments, undefined, hot).candidates;
+  const hotAnchored = buildCandidates(garments, coat.id, hot).candidates;
+  expect(hotUnanchored[0].garmentIds).not.toContain(coat.id);
+  expect(hotAnchored.length).toBeGreaterThan(0);
+  expect(hotAnchored.every(c => c.garmentIds.includes(coat.id))).toBe(true);
+});
+
+test.each([9, 10, 24, 25])('%i °C ve yağışta sınırdan önce uygun varyantı ayırır', tempC => {
+  const sandals = items(30, 'footwear').map(g => ({ ...g, subtype: 'sandals' }));
+  const garments = [...items(30, 'one_piece'), ...items(30, 'outerwear'), coat,
+    ...sandals, { ...boots, subtype: 'Bot' }];
+  const { candidates } = buildCandidates(garments, undefined, { tempC, rain: true });
+  expect(candidates).toHaveLength(24);
+  const first = candidates[0].garmentIds;
+  expect(first).toContain(boots.id);
+  if (tempC === 9) expect(first).toContain(coat.id);
+  else if (tempC === 25) expect(first).toHaveLength(2);
+  else expect(first).toContain('outerwear-0');
+});
 
 test('ayakkabı olmadan üst ve alt çiftlerini ve tek parçayı ayrı adaylar yapar', () => {
   const { candidates, missing } = buildCandidates([shirt, blouse, jeans, skirt, dress]);

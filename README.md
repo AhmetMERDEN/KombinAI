@@ -129,6 +129,10 @@ yalnızca listeyi etkiler. Belirli bir parçayla başlamak için kartını açı
 **Bu parçayla kombin öner** seçeneğine dokunun. Düzenleme yaptıysanız önce
 kaydedin ve kartı yeniden açın. Seçtiğiniz parça her sonuçta yer alır.
 
+İsterseniz önce **İl seç** ile il merkezinin güncel sıcaklığını ve yağış durumunu alın.
+İl kodu yalnızca hava servisine gider. Sıralamada konum paylaşılmaz. Hava verisi
+alınamazsa uyarı görünür ve etkinlik ile stil tercihlerinizi kullanabilirsiniz.
+
 İsteği başlatmak için **Günlük**, **İş**, **Okul** veya **Davet** seçin.
 **Seçmeden devam et** etkinlik bilgisi göndermeden öneri alır. **Tekrar dene**
 etkinliği ve başlangıç parçasını korur. Dolaba dönüp yeni öneri istediğinizde
@@ -148,10 +152,13 @@ uygulama sonuçları göstermeden dolabı yeniler.
 
 #### Kombin adayları
 
-`buildCandidates(snapshot.garments, anchorId?)` bir üst ve altı eşleştirir veya tek
+`buildCandidates(snapshot.garments, anchorId?, weather?)` bir üst ve altı eşleştirir veya tek
 parça kullanır. Varsa dış giyim, ayakkabı ve aksesuar ekler. Her temele sırayla
 yer verir. Temel başına en fazla dört, toplamda en fazla 24 aday döndürür.
 Yalnızca aksesuarı değiştirmek yeni aday oluşturmaz.
+10 °C altında kabanlı, 25 °C ve üzerinde dış giyimsiz kombinlere öncelik verilir.
+Yağışta bot ve spor ayakkabı sandaletin önüne geçer. Seçtiğiniz parça her zaman korunur.
+Sunucu ve cihaz önce hava durumuna, ardından etkinlik, stil ve renk uyumuna bakar.
 
 `candidates` listesindeki her aday, o çağrıya özgü bir kod ve parça kimlikleri
 taşır. Seçilen parça her adayda bulunur. Parça artık dolapta yoksa hem

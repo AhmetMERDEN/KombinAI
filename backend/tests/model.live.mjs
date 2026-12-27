@@ -16,7 +16,24 @@ test('aynı dolapta ters Gemini sırasına rağmen iş ve günlük seçimleri ö
     { code: 'C1', garmentIds: [items[0].id, items[1].id] },
     { code: 'C2', garmentIds: [items[2].id, items[3].id] },
   ];
-  const live = await rankOutfits(candidates, items, key);
+  let request;
+  let modelRows;
+  const live = await rankOutfits(candidates, items, key, async (url, init) => {
+    request = JSON.parse(init.body);
+    const response = await fetch(url, init);
+    const data = await response.clone().json();
+    modelRows = JSON.parse(data.candidates[0].content.parts[0].text);
+    return response;
+  }, { weather: { tempC: 9, rain: true } });
+  assert.doesNotMatch(JSON.stringify(request), /"(city|provinceId|province|lat|lon|latitude|longitude|weather)"\s*:/i);
+  assert.deepEqual(JSON.parse(request.contents[0].parts[0].text), candidates.map(({ code, garmentIds }) => ({
+    code, garments: garmentIds.map(id => {
+      const { category, color, subtype } = items.find(item => item.id === id);
+      return { category, color, subtype };
+    }),
+  })));
+  assert.ok(Array.isArray(modelRows));
+  assert.deepEqual(live.results.map(row => row.code).sort(), modelRows.map(row => row.code).sort());
   assert.equal(live.status, 'ready');
   assert.equal(live.results.length, 2);
 

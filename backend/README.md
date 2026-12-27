@@ -359,11 +359,16 @@ belirtecini ve `Content-Type: application/json` başlığını gönderin. Gövde
 }
 ```
 
-İsteğe bağlı `"context": { "event": "work" }` alanını gövdeye ekleyebilirsiniz.
+İsteğe bağlı `"context": { "weather": { "tempC": 9, "rain": true }, "event": "work", "style": "classic" }`
+alanını gövdeye ekleyebilirsiniz. Her tercih bağımsızdır. Hava bilgisi yalnızca
+−90 ile 60 °C arasında sayısal sıcaklık ve mantıksal yağış değeri içerir.
+İl adı, kodu veya koordinat gönderilirse sunucu 400 döndürür.
+10 °C altında kaban, 25 °C ve üzerinde dış giyimsiz aday, yağışta sandalet
+yerine bot ve spor ayakkabı önceliklidir. Seçili parçalar korunur.
 Her eşleşen parça bir puan alır. İş (`work`) gömlek ve pantolonu, günlük
 (`daily`) tişört ve kot pantolonu, okul (`school`) kapüşonlu sweatshirt ve kot
 pantolonu, davet (`occasion`) elbise veya bluz ve pantolonu öne çıkarır.
-Eksik tür puan almaz. Eşit puanlarda önce renk uyumu, ardından Gemini sırası
+Eksik tür puan almaz. Sırayla hava, etkinlik, stil, renk uyumu ve Gemini sırası
 belirleyicidir. Model yanıtı eksikse sunucu ilk üçü doğrulanmış adaylardan
 tamamlar. Boş veya eksik bağlamda mevcut sıralama geçerlidir.
 Bilinmeyen alan veya etkinlik HTTP 400 döndürür.
@@ -387,7 +392,7 @@ doğrular. Bilinmeyen kodları, tekrarları ve hatalı satırları eler.
 | HTTP | Yanıt ve istemci davranışı |
 | --- | --- |
 | 200 | `{"status":"ready","results":[{"code":"C1","reason":"Tek parça günlük bir görünüm sunuyor."}]}` için ilk üç geçerli kodu yalnız aynı isteğin adaylarıyla eşleyin. |
-| 200 | Etkinlik seçilmediyse ve anahtar yoksa, model 120 saniyede yanıt vermezse, hata verirse veya geçerli sonuç kalmazsa `{"status":"fallback"}` döner. Güncel adaylarla temel öneriye geçin. Etkinlik seçildiyse sunucu bu durumlarda da adayları etkinlik ve renk puanıyla sıralar. |
+| 200 | Bağlam boşsa ve anahtar yoksa, model 120 saniyede yanıt vermezse, hata verirse veya geçerli sonuç kalmazsa `{"status":"fallback"}` döner. Güncel adaylarla temel öneriye geçin. Bağlam varsa sunucu bu durumlarda da adayları hava, etkinlik, stil ve renge göre sıralar. |
 | 200 | `{"status":"rate_limited"}` hesabın son 60 dakikada 40 denemeyi kullandığını bildirir. Temel öneriye geçin. Başarısız model çağrıları sayılır. Fotoğraf kotası ayrıdır. |
 | 409 | Hesap etkin değil, sürüm değişti veya bir parça bu dolapta yok. Eski adayları bırakın ve dolabı yenileyin. Sunucu model çağrısından sonra da hesabı ve sürümü denetler. |
 | 400, 401, 405, 413, 415, 503 | Sırasıyla geçersiz istek, oturum, yöntem, gövde boyutu, içerik türü veya servis hatası. |

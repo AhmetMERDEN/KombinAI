@@ -30,6 +30,7 @@ const press = (name: string) => fireEvent.press(screen.getByRole('button', { nam
 const original = globalThis.fetch;
 const rank = jest.fn();
 const styleRpc = jest.fn();
+const weather = jest.fn();
 
 function response(data: unknown, status = 200) {
   return { status, ok: status === 200, json: async () => data };
@@ -39,6 +40,7 @@ async function open(...garments: Garment[]) {
   const account = new Account({ userId, accessToken: 'session', expiresAt: Date.now() + 300_000 });
   jest.mocked(getWardrobe).mockResolvedValue({ garments, version: '9007199254740993' });
   styleRpc.mockReset().mockResolvedValue(response(null));
+  weather.mockReset();
   rank.mockReset().mockResolvedValue(response(single));
   globalThis.fetch = jest.fn(async (url, options) => {
     if (String(url).includes('/storage/')) {
@@ -48,6 +50,7 @@ async function open(...garments: Garment[]) {
         arrayBuffer: async () => new Uint8Array([Number(item.id.slice(-1))]).buffer };
     }
     if (String(url).endsWith('/get_style') || String(url).endsWith('/set_style')) return styleRpc(url, options);
+    if (String(url).endsWith('/weather')) return weather(url, options);
     return rank(url, options);
   });
   await render(<WardrobeScreen key={account.session.userId} account={account} onLogout={jest.fn()} />);
@@ -368,6 +371,58 @@ test('aksesuarın rengi bilinmiyorsa üst ve altın renklerini karşılaştırı
   const first = within(screen.getByTestId('outfit-1'));
   expect(first.getByText('Etek')).toBeOnTheScreen();
   expect(first.getByText('Çanta')).toBeOnTheScreen();
+});
+
+async function selectAnkara() {
+  await press('İl seç');
+  await fireEvent.changeText(screen.getByLabelText('İl ara'), 'ank');
+  await press('Ankara');
+}
+
+test.each([9, 10, 24, 25])('%i °C ve yağışta yerel sıralama konumu paylaşmaz', async tempC => {
+  await open(dress, jacket, { ...coat, subtype: 'coat' },
+    { ...garment(6, 'Sandalet', 'footwear'), subtype: 'sandals' },
+    { ...garment(7, 'Bot', 'footwear'), subtype: 'boots', color: 'red' });
+  weather.mockResolvedValue(response({ tempC, rain: true }));
+  rank.mockRejectedValueOnce(new Error());
+  await press('Kombin öner');
+  await selectAnkara();
+  expect(JSON.parse(weather.mock.calls[0][1].body)).toEqual({ provinceId: 6 });
+  expect(screen.getByText(`Ankara · ${tempC} °C · Yağışlı`)).toBeOnTheScreen();
+  await press('İş');
+  const body = JSON.parse(rank.mock.calls[0][1].body);
+  expect(body.context).toEqual({ event: 'work', weather: { tempC, rain: true } });
+  expect(body.candidates.length).toBeLessThanOrEqual(4);
+  const first = within(screen.getByTestId('outfit-1'));
+  expect(first.getByText('Bot')).toBeOnTheScreen();
+  if (tempC === 25) expect(first.queryByText(/Kaban|Ceket/)).toBeNull();
+  else expect(first.getByText(tempC === 9 ? 'Kaban' : 'Ceket')).toBeOnTheScreen();
+  expect(screen.queryByTestId('outfit-4')).toBeNull();
+});
+
+test('sıcakta seçili kabanı yerel sonuçlarda korur', async () => {
+  await open(dress, coat);
+  weather.mockResolvedValue(response({ tempC: 25, rain: false }));
+  rank.mockRejectedValueOnce(new Error());
+  await press('Kaban');
+  await press('Bu parçayla kombin öner');
+  await selectAnkara();
+  await press('Seçmeden devam et');
+  expect(within(screen.getByTestId('outfit-1')).getByText('Kaban')).toBeOnTheScreen();
+  expect(JSON.parse(rank.mock.calls[0][1].body).context).toEqual({ weather: { tempC: 25, rain: false } });
+});
+
+test('hava alınamazsa uyarır ve stil ile etkinliği korur', async () => {
+  await open(dress);
+  await fireEvent.press(screen.getByText('Hesap'));
+  await fireEvent.press(screen.getByRole('radio', { name: 'Klasik' }));
+  await press('Dolaba dön');
+  weather.mockResolvedValue(response(null, 503));
+  await press('Kombin öner');
+  await selectAnkara();
+  await press('İş');
+  expect(screen.getByText(/Hava durumu alınamadı/)).toBeOnTheScreen();
+  expect(JSON.parse(rank.mock.calls[0][1].body).context).toEqual({ event: 'work', style: 'classic' });
 });
 
 test('retryWork', async () => {
