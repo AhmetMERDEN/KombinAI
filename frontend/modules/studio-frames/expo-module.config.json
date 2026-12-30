@@ -1,0 +1,5 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": { "modules": ["StudioFramesModule"] },
+  "android": { "modules": ["expo.modules.studioframes.StudioFramesModule"] }
+}

@@ -320,6 +320,36 @@ Kamera modülü yoksa, açılış 10 saniyeyi aşarsa veya çekim başarısız o
 Sistem kamerasını doğrudan kullanmak için `frontend/.env.local` içinde
 `EXPO_PUBLIC_STUDIO_CAMERA=false` ayarlayıp uygulamayı yeniden yükleyin.
 
+#### Cihazda otomatik şablon (pilot, #116)
+
+Pilot varsayılan olarak kapalıdır. `frontend/.env.local` içinde
+`EXPO_PUBLIC_LIVE_CATEGORY=true` ayarlayın. `frontend` dizininde
+`npx expo run:android --device` veya macOS'ta `npx expo run:ios --device`
+ile yeniden derleyin. Expo Go ve eski derlemelerde manuel rehber çalışır.
+
+[Yerel Expo modülü](frontend/modules/studio-frames) Android'de
+[CameraX PreviewView](https://developer.android.com/reference/androidx/camera/view/PreviewView),
+iOS'ta [AVCaptureVideoDataOutput](https://developer.apple.com/documentation/avfoundation/avcapturevideodataoutput)
+üzerinden önizlemeyi bellekte örnekler. JS'e yalnızca ortadaki 48 × 64 parlaklık
+değerini iletir. Canlı analiz dosya oluşturmaz ve ağ isteği göndermez.
+[Siluet kuralları](frontend/src/wardrobe/liveCategory.ts) ek bir model indirmez
+(0 bayt model ağırlığı, ek model lisansı yok).
+
+Telefonu portre yönünde tutun. Düz, kontrastlı zeminde tek ürünü ortalayın.
+250 ms arayla üç aynı tahmin üst, alt, tek parça veya dış giyim rehberini seçer.
+Belirsizlik, ayrık ikinci ürün veya veri kesintisinde genel çerçeveye döner.
+Birbirine değen ürünler, gölgeler, desenler ve arka plana yakın renkler yanıltabilir.
+Menüden kategori veya **Genel çerçeve** seçmek analizi durdurur.
+**Otomatik** ile yeniden başlatın. Mod değişimi tahmin geçmişini sıfırlar.
+Eğim işareti yalnızca telefonun açısını bildirir. Çekim manueldir.
+
+Depo kökünde `npm --prefix frontend test -- category.test.tsx` ile sentetik
+kareleri ve kamera durum geçişlerini sınayın. Pilot açılmadan önce düşük donanımlı
+Android ve iOS cihazlarda 60 saniye boyunca başarılı örnekleri sayın (hedef ≥180).
+Ağ trafiğini ve uygulama dosyalarını çekim düğmesine basmadan önce ve sonra
+karşılaştırın. Canlı sürede yeni istek veya kare dosyası oluşmamalı.
+Gerçek cihaz hızı ve sınıflandırma doğruluğu henüz doğrulanmadı.
+
 Android ve iOS'ta **Fotoğraf çek** ile kamera iznini reddedin.
 **Ayarları aç** ile izin verip geri dönün. Kamera açılmalı.
 **Vazgeç** ile çekimi iptal edin. Uygulamayı arka plana aldığınızda veya oturum değiştiğinde kamera kapanmalı.

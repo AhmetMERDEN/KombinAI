@@ -7,7 +7,9 @@ import { categories, type Category } from '../../../backend/supabase/functions/_
 import { font, palette } from '../theme';
 import { guide, type CaptureMode } from './captureGuide';
 import { categoryNames } from './GarmentEditor';
+import { chooseTemplate, classifyFrame } from './liveCategory';
 import { releaseCapture } from './photoPicker';
+import { studioFrames } from './studioFrames';
 
 const outlines = {
   general: 'M20 10 H80 Q90 10 90 20 V120 Q90 130 80 130 H20 Q10 130 10 120 V20 Q10 10 20 10 Z',
@@ -98,8 +100,44 @@ export function StudioCamera({ onCapture, onCancel, onUnavailable = onCancel }: 
   const taking = useRef(false);
   const [ready, setReady] = useState(false);
   const [mode, setMode] = useState<CaptureMode>('flat');
-  const [category, setCategory] = useState<Category | null>(null);
+  const [manual, setManual] = useState<Category | 'general' | null>(studioFrames ? null : 'general');
+  const [stable, setStable] = useState<Category | null>(null);
+  const category = manual === 'general' ? null : chooseTemplate(manual, stable);
   const [choosing, setChoosing] = useState(false);
+
+  useEffect(() => {
+    const frames = studioFrames;
+    if (!frames || !ready || manual !== null) return;
+    let stopped = false;
+    let busy = false;
+    let previous: Category | null = null;
+    let matches = 0;
+    let lastResult = Date.now();
+    function accept(value: Category | null) {
+      matches = value && previous === value ? matches + 1 : 1;
+      previous = value;
+      setStable(matches >= 3 ? value : null);
+    }
+    async function sample() {
+      if (!frames || !camera.current || !active.current || taking.current) return;
+      const start = Date.now();
+      if (start - lastResult > 500) accept(null);
+      if (busy) return;
+      busy = true;
+      const grid = await frames.sample(camera.current).catch(() => null);
+      busy = false;
+      if (stopped || !active.current || taking.current) return;
+      lastResult = Date.now();
+      accept(grid && lastResult - start <= 500 ? classifyFrame(grid) : null);
+    }
+    void sample();
+    const timer = setInterval(() => void sample(), 250);
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+      frames.stop();
+    };
+  }, [ready, mode, manual]);
 
   function finish(action: () => void) {
     if (!active.current) return;
@@ -143,7 +181,10 @@ export function StudioCamera({ onCapture, onCancel, onUnavailable = onCancel }: 
       <View style={styles.toolbar}>
         {(['flat', 'hanger'] as const).map(option => (
           <Pressable key={option} accessibilityRole="button" accessibilityState={{ selected: mode === option }}
-            style={[styles.choice, mode === option && styles.selected]} onPress={() => setMode(option)}>
+            style={[styles.choice, mode === option && styles.selected]} onPress={() => {
+              if (mode !== option) setStable(null);
+              setMode(option);
+            }}>
             <Text style={styles.text}>{option === 'flat' ? 'Düz zemin' : 'Askı'}</Text>
           </Pressable>
         ))}
@@ -158,12 +199,13 @@ export function StudioCamera({ onCapture, onCancel, onUnavailable = onCancel }: 
         {ready && <CaptureGuide mode={mode} category={category} />}
         {choosing && (
           <ScrollView style={styles.menu}>
-            {[null, ...categories].map(option => (
-              <Pressable key={option ?? 'general'} accessibilityRole="button"
-                accessibilityState={{ selected: category === option }}
-                style={[styles.choice, category === option && styles.selected]}
-                onPress={() => { setCategory(option); setChoosing(false); }}>
-                <Text style={styles.text}>{option ? categoryNames[option] : 'Genel çerçeve'}</Text>
+            {[...(studioFrames ? [null] : []), 'general' as const, ...categories].map(option => (
+              <Pressable key={option ?? 'auto'} accessibilityRole="button"
+                accessibilityState={{ selected: manual === option }}
+                style={[styles.choice, manual === option && styles.selected]}
+                onPress={() => { setStable(null); setManual(option); setChoosing(false); }}>
+                <Text style={styles.text}>{option === null ? 'Otomatik' :
+                  option === 'general' ? 'Genel çerçeve' : categoryNames[option]}</Text>
               </Pressable>
             ))}
           </ScrollView>
