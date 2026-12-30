@@ -113,6 +113,21 @@ desen (`pattern`), kalın askı (`hanger`) ve asimetrik kesim (`asymmetry`) içi
 dörder, ayakkabı (`footwear`) ve aksesuar (`accessory`) için ikişer örnek bulunur.
 Sentetik çizimler gerçek kumaş ve kamera koşullarını temsil etmez.
 
+### Kamera rehberi · [#112](https://github.com/AhmetMERDEN/KombinAI/issues/112)
+
+Android emülatöründe Expo Go ve geçici bir test ekranıyla doğrulandı.
+Aynı eğimde düz zemin modu “Telefonu yatay tutun”, [askı modu](frontend/screenshots/issue-112-hanger.png)
+“Telefon dik” gösterdi. Mod değişince “Tek parça” şablonu korundu.
+Sensörün kullanılamadığı senaryoda (`isAvailableAsync` için `false` taklidi)
+genel kadraj yönlendirmesi çıktı. Manuel çekimden dönen JPEG önizlemesinde rehber görünmedi.
+
+Fiziksel Android ve iOS pilotunda iki modu aynı eğimde karşılaştırın.
+Yataydan 0° ve 90° hedefleri için başlangıç toleransı ±5°.
+Üst, alt, tek parça ve dış giyimin ayrı şablonlarını kontrol edin.
+Ayakkabı ve aksesuar genel çerçeveyi kullanmalı. Sensör verisi bir saniye
+kesildiğinde hizalama bildirimi kalkmalı. Çekim hâlâ çalışmalı.
+Çıktı JPEG’inde şablon, simge ve metin bulunmadığını doğrulayın.
+
 ### Referans donanım
 
 - Yerel işlem CPU’su Intel Core i5-11400H @ 2.70 GHz.

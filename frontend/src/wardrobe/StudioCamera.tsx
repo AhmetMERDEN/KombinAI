@@ -1,9 +1,80 @@
 import type { CameraView } from 'expo-camera';
 import { useEffect, useRef, useState } from 'react';
-import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
+import { AppState, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import Svg, { Path } from 'react-native-svg';
 
+import { categories, type Category } from '../../../backend/supabase/functions/_shared/domain';
 import { font, palette } from '../theme';
+import { guide, type CaptureMode } from './captureGuide';
+import { categoryNames } from './GarmentEditor';
 import { releaseCapture } from './photoPicker';
+
+const outlines = {
+  general: 'M20 10 H80 Q90 10 90 20 V120 Q90 130 80 130 H20 Q10 130 10 120 V20 Q10 10 20 10 Z',
+  top: 'M39 30 Q50 48 61 30 L78 36 L96 57 L80 70 L73 62 V110 H27 V62 L20 70 L4 57 L22 36 Z',
+  bottom: 'M28 10 H72 L79 130 H56 L50 53 L44 130 H21 Z',
+  one_piece: 'M39 10 Q50 28 61 10 L76 17 L64 56 L89 127 Q50 134 11 127 L36 56 L24 17 Z',
+  outerwear: 'M40 14 L44 8 H56 L60 14 L78 21 L95 101 L80 104 L71 60 L75 125 H25 L29 60 L20 104 L5 101 L22 21 Z M40 14 L50 40 L60 14 M50 40 V125',
+};
+
+function useTilt() {
+  const [tilt, setTilt] = useState<number | null>(null);
+  useEffect(() => {
+    let stopped = false;
+    let subscription: { remove(): void } | undefined;
+    let timeout: ReturnType<typeof setTimeout>;
+    async function listen() {
+      try {
+        // eslint-disable-next-line @typescript-eslint/no-require-imports -- tolerate missing native sensors
+        const { Accelerometer }: typeof import('expo-sensors') = require('expo-sensors');
+        if (!await Accelerometer.isAvailableAsync() || stopped) return;
+        Accelerometer.setUpdateInterval(200);
+        subscription = Accelerometer.addListener(({ x, y, z }) => {
+          if (stopped) return;
+          clearTimeout(timeout);
+          const magnitude = Math.hypot(x, y, z);
+          // Reject invalid samples and strong motion instead of treating them as gravity.
+          setTilt(Math.abs(magnitude - 1) <= 0.2
+            ? Math.round(Math.atan2(Math.hypot(x, y), Math.abs(z)) * 180 / Math.PI)
+            : null);
+          timeout = setTimeout(() => setTilt(null), 1000);
+        });
+      } catch {
+        // Sensor support is optional in older builds.
+      }
+    }
+    void listen();
+    return () => {
+      stopped = true;
+      clearTimeout(timeout);
+      subscription?.remove();
+    };
+  }, []);
+  return tilt;
+}
+
+function CaptureGuide({ mode, category }: { mode: CaptureMode; category: Category | null }) {
+  const tilt = useTilt();
+  const { template, aligned } = guide(mode, category, tilt);
+  const flat = mode === 'flat';
+  const hint = tilt === null ? 'Kıyafetin tamamını çerçeveye alın'
+    : aligned ? (flat ? 'Telefon yatay' : 'Telefon dik')
+    : (flat ? 'Telefonu yatay tutun' : 'Telefonu dik tutun');
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      <View style={styles.frame}>
+        <Svg width="100%" height="100%" viewBox="0 0 100 140" fill="none" strokeLinejoin="round">
+          <Path d={outlines[template]} stroke="#0008" strokeWidth={1.6} />
+          <Path d={outlines[template]} stroke={palette.white} strokeWidth={0.8} strokeDasharray="3 2" />
+        </Svg>
+      </View>
+      <View style={styles.hint}>
+        <Text style={styles.text} accessible={false}>{tilt === null ? '⊞' : aligned ? '✓' : flat ? '↔' : '↕'}</Text>
+        <Text style={styles.text} accessibilityLiveRegion="polite">{hint}</Text>
+      </View>
+    </View>
+  );
+}
 
 type Props = {
   onCapture: (uri: string) => void;
@@ -26,6 +97,9 @@ export function StudioCamera({ onCapture, onCancel, onUnavailable = onCancel }: 
   const active = useRef(true);
   const taking = useRef(false);
   const [ready, setReady] = useState(false);
+  const [mode, setMode] = useState<CaptureMode>('flat');
+  const [category, setCategory] = useState<Category | null>(null);
+  const [choosing, setChoosing] = useState(false);
 
   function finish(action: () => void) {
     if (!active.current) return;
@@ -66,8 +140,35 @@ export function StudioCamera({ onCapture, onCancel, onUnavailable = onCancel }: 
 
   return (
     <View style={styles.page}>
-      {Camera && <Camera ref={camera} style={styles.preview} facing="back"
-        onCameraReady={() => setReady(true)} onMountError={() => finish(onUnavailable)} />}
+      <View style={styles.toolbar}>
+        {(['flat', 'hanger'] as const).map(option => (
+          <Pressable key={option} accessibilityRole="button" accessibilityState={{ selected: mode === option }}
+            style={[styles.choice, mode === option && styles.selected]} onPress={() => setMode(option)}>
+            <Text style={styles.text}>{option === 'flat' ? 'Düz zemin' : 'Askı'}</Text>
+          </Pressable>
+        ))}
+        <Pressable accessibilityRole="button" accessibilityState={{ expanded: choosing }}
+          style={styles.choice} onPress={() => setChoosing(value => !value)}>
+          <Text style={styles.text}>{category ? categoryNames[category] : 'Kategori seç'}</Text>
+        </Pressable>
+      </View>
+      <View style={styles.preview}>
+        {Camera && <Camera ref={camera} style={StyleSheet.absoluteFill} facing="back"
+          onCameraReady={() => setReady(true)} onMountError={() => finish(onUnavailable)} />}
+        {ready && <CaptureGuide mode={mode} category={category} />}
+        {choosing && (
+          <ScrollView style={styles.menu}>
+            {[null, ...categories].map(option => (
+              <Pressable key={option ?? 'general'} accessibilityRole="button"
+                accessibilityState={{ selected: category === option }}
+                style={[styles.choice, category === option && styles.selected]}
+                onPress={() => { setCategory(option); setChoosing(false); }}>
+                <Text style={styles.text}>{option ? categoryNames[option] : 'Genel çerçeve'}</Text>
+              </Pressable>
+            ))}
+          </ScrollView>
+        )}
+      </View>
       <View style={styles.controls}>
         <Pressable accessibilityRole="button" style={styles.button} onPress={() => finish(onCancel)}>
           <Text style={styles.label}>Vazgeç</Text>
@@ -84,6 +185,13 @@ export function StudioCamera({ onCapture, onCancel, onUnavailable = onCancel }: 
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: palette.ink },
   preview: { flex: 1 },
+  toolbar: { flexDirection: 'row', paddingHorizontal: 12, paddingTop: 54, paddingBottom: 10, gap: 6 },
+  choice: { flexGrow: 1, minHeight: 46, paddingHorizontal: 8, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  selected: { backgroundColor: palette.accent },
+  text: { fontFamily: font.label, fontSize: 15, color: palette.white, flexShrink: 1 },
+  menu: { position: 'absolute', right: 12, top: 0, maxHeight: '100%', minWidth: 160, backgroundColor: palette.ink, borderRadius: 12 },
+  frame: { flex: 1, padding: 12 },
+  hint: { alignSelf: 'center', flexDirection: 'row', gap: 8, margin: 12, padding: 12, borderRadius: 18, backgroundColor: '#000C' },
   controls: { flexDirection: 'row', paddingHorizontal: 24, paddingTop: 20, paddingBottom: 48, gap: 16 },
   button: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 56, borderRadius: 16, backgroundColor: palette.white },
   label: { fontFamily: font.label, fontSize: 18, color: palette.primary },
