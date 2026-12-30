@@ -7,9 +7,13 @@ export function chooseTemplate(manual: Category | null, stable: Category | null)
 const width = 48;
 const height = 64;
 
+export function isValidFrame(gray: number[]) {
+  return gray.length === width * height && gray.every(v => Number.isInteger(v) && v >= 0 && v <= 255);
+}
+
 // Conservative silhouette rules for a single centered garment on a plain background.
 export function classifyFrame(gray: number[]): Category | null {
-  if (gray.length !== width * height || gray.some(v => !Number.isInteger(v) || v < 0 || v > 255)) return null;
+  if (!isValidFrame(gray)) return null;
   const border = gray.filter((_, i) => i < width || i >= gray.length - width ||
     i % width === 0 || i % width === width - 1);
   const background = border.reduce((a, b) => a + b) / border.length;

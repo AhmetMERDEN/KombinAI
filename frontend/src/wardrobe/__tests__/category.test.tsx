@@ -51,9 +51,20 @@ async function open() {
   await tick(0);
 }
 afterEach(() => {
+  delete process.env.EXPO_PUBLIC_STUDIO_BENCHMARK;
   jest.useRealTimers();
   jest.restoreAllMocks();
   mockSample.mockReset();
+});
+
+test('hız ölçümü yalnızca ilk dakikada zamanında dönen geçerli ızgaraları sayar', async () => {
+  process.env.EXPO_PUBLIC_STUDIO_BENCHMARK = 'true';
+  mockSample.mockResolvedValueOnce(null).mockResolvedValueOnce([]).mockResolvedValueOnce(blank);
+  await open();
+  await tick(60000);
+  expect(screen.getByText('60 sn · 238 kare')).toBeTruthy();
+  await press('Askı');
+  expect(screen.queryByText('60 sn · 238 kare')).toBeNull();
 });
 
 test('dalgalanma hazır sayılmaz, üç eşleşme gerekir ve ikinci ürün seçimi hemen siler', async () => {
@@ -106,4 +117,30 @@ test('kare akışı durunca şablon düşer ve bekleyen istek çoğalmaz', async
   expect(mockSample).toHaveBeenCalledTimes(4);
   expect(screen.getByText('Kategori seç')).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Çek' })).toBeEnabled();
+});
+
+test('iki sonuç arasında 500 ms aşılırsa bekleyen kare seriyi sürdüremez', async () => {
+  await open();
+  await tick();
+  let resolve!: (frame: number[]) => void;
+  mockSample.mockReturnValueOnce(new Promise(done => { resolve = done; }));
+  await tick(550);
+  resolve(top);
+  await tick(0);
+  expect(screen.getByText('Kategori seç')).toBeTruthy();
+  await tick(200);
+  expect(screen.getByText('Kategori seç')).toBeTruthy();
+  await tick();
+  expect(screen.getByText('Üst')).toBeTruthy();
+});
+
+test('otomatik yeniden seçildiğinde önceki iki tahmini kullanmaz', async () => {
+  await open();
+  await tick();
+  await press('Kategori seç');
+  await press('Otomatik');
+  await tick();
+  expect(screen.getByText('Kategori seç')).toBeTruthy();
+  await tick();
+  expect(screen.getByText('Üst')).toBeTruthy();
 });

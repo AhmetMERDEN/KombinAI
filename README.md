@@ -340,15 +340,24 @@ Telefonu portre yönünde tutun. Düz, kontrastlı zeminde tek ürünü ortalay�
 Belirsizlik, ayrık ikinci ürün veya veri kesintisinde genel çerçeveye döner.
 Birbirine değen ürünler, gölgeler, desenler ve arka plana yakın renkler yanıltabilir.
 Menüden kategori veya **Genel çerçeve** seçmek analizi durdurur.
-**Otomatik** ile yeniden başlatın. Mod değişimi tahmin geçmişini sıfırlar.
+**Otomatik** seçeneğine tekrar dokunmak, mod değiştirmek veya 500 ms'den
+uzun süre sonuç alamamak tahmin geçmişini sıfırlar. 500 ms'den geç gelen
+kareler sayılmaz. Yeni şablon için tekrar üç eşleşme gerekir.
 Eğim işareti yalnızca telefonun açısını bildirir. Çekim manueldir.
 
 Depo kökünde `npm --prefix frontend test -- category.test.tsx` ile sentetik
 kareleri ve kamera durum geçişlerini sınayın. Pilot açılmadan önce düşük donanımlı
-Android ve iOS cihazlarda 60 saniye boyunca başarılı örnekleri sayın (hedef ≥180).
+Android ve iOS cihazlarda ölçüm yapın. Geliştirme derlemesinde
+`frontend/.env.local` dosyasına `EXPO_PUBLIC_STUDIO_BENCHMARK=true` ekleyin,
+uygulamayı yeniden yükleyin ve stüdyoyu otomatik modda 60 saniye açık bırakın.
+Önizlemedeki sayaç ilk dakikada zamanında dönen geçerli ızgaraları gösterir
+(hedef ≥180). Kategori bulunmayan geçerli kareler de sayılır. Sayaç
+sınıflandırma doğruluğunu ölçmez. Mod değişimi ölçümü yeniden başlatır.
 Ağ trafiğini ve uygulama dosyalarını çekim düğmesine basmadan önce ve sonra
 karşılaştırın. Canlı sürede yeni istek veya kare dosyası oluşmamalı.
-Gerçek cihaz hızı ve sınıflandırma doğruluğu henüz doğrulanmadı.
+Android API 36 x86_64 Pixel 8 emülatöründe, sanal kamera ve Expo debug
+derlemesiyle [60 saniyede 221 geçerli kare](frontend/screenshots/studio-category.png)
+ölçüldü. Gerçek cihaz hızı ve sınıflandırma doğruluğu henüz doğrulanmadı.
 
 Android ve iOS'ta **Fotoğraf çek** ile kamera iznini reddedin.
 **Ayarları aç** ile izin verip geri dönün. Kamera açılmalı.
