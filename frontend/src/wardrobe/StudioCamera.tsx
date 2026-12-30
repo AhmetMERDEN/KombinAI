@@ -7,7 +7,7 @@ import { categories, type Category } from '../../../backend/supabase/functions/_
 import { font, palette } from '../theme';
 import { guide, type CaptureMode } from './captureGuide';
 import { categoryNames } from './GarmentEditor';
-import { chooseTemplate, classifyFrame } from './liveCategory';
+import { chooseTemplate, classifyFrame, isValidFrame } from './liveCategory';
 import { releaseCapture } from './photoPicker';
 import { studioFrames } from './studioFrames';
 
@@ -18,6 +18,8 @@ const outlines = {
   one_piece: 'M39 10 Q50 28 61 10 L76 17 L64 56 L89 127 Q50 134 11 127 L36 56 L24 17 Z',
   outerwear: 'M40 14 L44 8 H56 L60 14 L78 21 L95 101 L80 104 L71 60 L75 125 H25 L29 60 L20 104 L5 101 L22 21 Z M40 14 L50 40 L60 14 M50 40 V125',
 };
+
+const maxFrameAge = 500;
 
 function useTilt() {
   const [tilt, setTilt] = useState<number | null>(null);
@@ -102,42 +104,55 @@ export function StudioCamera({ onCapture, onCancel, onUnavailable = onCancel }: 
   const [mode, setMode] = useState<CaptureMode>('flat');
   const [manual, setManual] = useState<Category | 'general' | null>(studioFrames ? null : 'general');
   const [stable, setStable] = useState<Category | null>(null);
+  const [autoSession, setAutoSession] = useState(0);
+  const [sampleCount, setSampleCount] = useState<number | null>(null);
   const category = manual === 'general' ? null : chooseTemplate(manual, stable);
   const [choosing, setChoosing] = useState(false);
 
   useEffect(() => {
     const frames = studioFrames;
     if (!frames || !ready || manual !== null) return;
+    const benchmark = __DEV__ && process.env.EXPO_PUBLIC_STUDIO_BENCHMARK === 'true';
+    const deadline = Date.now() + 60000;
+    let count = 0;
+    const report = benchmark ? setTimeout(() => setSampleCount(count), 60000) : undefined;
     let stopped = false;
     let busy = false;
     let previous: Category | null = null;
     let matches = 0;
-    let lastResult = Date.now();
+    let lastResult = 0;
+    let expiry: ReturnType<typeof setTimeout>;
     function accept(value: Category | null) {
-      matches = value && previous === value ? matches + 1 : 1;
+      clearTimeout(expiry);
+      const now = Date.now();
+      matches = value && previous === value && now - lastResult <= maxFrameAge ? matches + 1 : 1;
+      lastResult = now;
       previous = value;
       setStable(matches >= 3 ? value : null);
+      if (value) expiry = setTimeout(() => accept(null), maxFrameAge + 1);
     }
     async function sample() {
-      if (!frames || !camera.current || !active.current || taking.current) return;
+      if (busy || !frames || !camera.current || !active.current || taking.current) return;
       const start = Date.now();
-      if (start - lastResult > 500) accept(null);
-      if (busy) return;
       busy = true;
       const grid = await frames.sample(camera.current).catch(() => null);
       busy = false;
       if (stopped || !active.current || taking.current) return;
-      lastResult = Date.now();
-      accept(grid && lastResult - start <= 500 ? classifyFrame(grid) : null);
+      const now = Date.now();
+      const fresh = now - start <= maxFrameAge ? grid : null;
+      if (benchmark && now < deadline && fresh && isValidFrame(fresh)) count++;
+      accept(fresh ? classifyFrame(fresh) : null);
     }
     void sample();
     const timer = setInterval(() => void sample(), 250);
     return () => {
       stopped = true;
+      clearTimeout(report);
+      clearTimeout(expiry);
       clearInterval(timer);
       frames.stop();
     };
-  }, [ready, mode, manual]);
+  }, [ready, mode, manual, autoSession]);
 
   function finish(action: () => void) {
     if (!active.current) return;
@@ -182,7 +197,10 @@ export function StudioCamera({ onCapture, onCancel, onUnavailable = onCancel }: 
         {(['flat', 'hanger'] as const).map(option => (
           <Pressable key={option} accessibilityRole="button" accessibilityState={{ selected: mode === option }}
             style={[styles.choice, mode === option && styles.selected]} onPress={() => {
-              if (mode !== option) setStable(null);
+              if (mode !== option) {
+                setStable(null);
+                setSampleCount(null);
+              }
               setMode(option);
             }}>
             <Text style={styles.text}>{option === 'flat' ? 'Düz zemin' : 'Askı'}</Text>
@@ -197,13 +215,22 @@ export function StudioCamera({ onCapture, onCancel, onUnavailable = onCancel }: 
         {Camera && <Camera ref={camera} style={StyleSheet.absoluteFill} facing="back"
           onCameraReady={() => setReady(true)} onMountError={() => finish(onUnavailable)} />}
         {ready && <CaptureGuide mode={mode} category={category} />}
+        {sampleCount !== null && <View style={styles.hint}>
+          <Text style={styles.text}>60 sn · {sampleCount} kare</Text>
+        </View>}
         {choosing && (
           <ScrollView style={styles.menu}>
             {[...(studioFrames ? [null] : []), 'general' as const, ...categories].map(option => (
               <Pressable key={option ?? 'auto'} accessibilityRole="button"
                 accessibilityState={{ selected: manual === option }}
                 style={[styles.choice, manual === option && styles.selected]}
-                onPress={() => { setStable(null); setManual(option); setChoosing(false); }}>
+                onPress={() => {
+                  if (option === null) setAutoSession(session => session + 1);
+                  setStable(null);
+                  setSampleCount(null);
+                  setManual(option);
+                  setChoosing(false);
+                }}>
                 <Text style={styles.text}>{option === null ? 'Otomatik' :
                   option === 'general' ? 'Genel çerçeve' : categoryNames[option]}</Text>
               </Pressable>
