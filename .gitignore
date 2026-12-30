@@ -1,6 +1,8 @@
 # Yerel proje notları
 /AGENTS.md
 /docs/
+/backend/segmenter/KombinAI-115-1.json
+/backend/segmenter/KombinAI-115-tur2-1.json
 
 # Ortam değişkenleri
 .env
