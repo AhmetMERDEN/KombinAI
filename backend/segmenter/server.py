@@ -5,6 +5,8 @@ import numpy as np
 import onnxruntime as ort
 from PIL import Image, ImageFilter
 
+from framing import frame
+
 
 options = ort.SessionOptions()
 options.intra_op_num_threads = 2
@@ -25,22 +27,6 @@ def predict(image):
     if mask.max() < 0.7 or not 0.01 < (mask > 0.5).mean() < 0.98:
         raise ValueError()
     return mask
-
-
-def flat_lay(image, alpha):
-    bounds = alpha.point(lambda v: 255 if v >= 96 else 0).getbbox()
-    if not bounds:
-        raise ValueError()
-    item = image.crop(bounds)
-    item.putalpha(alpha.crop(bounds))
-    item.thumbnail((810, 984), Image.Resampling.LANCZOS)
-    canvas = Image.new("RGB", (900, 1200), "#e5e5e5")
-    x, y = (canvas.width - item.width) // 2, (canvas.height - item.height) // 2
-    shadow = Image.new("L", canvas.size)
-    shadow.paste(item.getchannel("A"), (x, y + 8))
-    canvas.paste("#bcbcbc", (0, 0, *canvas.size), shadow.filter(ImageFilter.GaussianBlur(12)))
-    canvas.paste(item, (x, y), item)
-    return canvas
 
 
 def segment(body, framed=False):
@@ -67,16 +53,22 @@ def segment(body, framed=False):
             mask = np.where((high - low > 0.5) & (rotated < 0.12), low, mask)
         except ValueError:
             pass  # The two original views are still usable.
-    alpha = Image.fromarray((mask * 255).astype(np.uint8)).filter(ImageFilter.MedianFilter(5))
-    # Close small gaps inside patterned fabric before restoring the original size.
-    alpha = alpha.filter(ImageFilter.MaxFilter(9)).filter(ImageFilter.MinFilter(9))
+    alpha = Image.fromarray((mask * 255).astype(np.uint8))
     if framed:
         # Remove isolated specks and narrow strips left at the mask boundary.
-        alpha = alpha.filter(ImageFilter.MinFilter(5)).filter(ImageFilter.MaxFilter(5))
+        # Only discard isolated pixels here. Opening would also erase straps.
+        neighbors = alpha.filter(ImageFilter.Kernel((3, 3), (1, 1, 1, 1, 0, 1, 1, 1, 1), scale=1))
+        alpha.paste(0, mask=neighbors.point(lambda value: 255 if value < 64 else 0))
+    else:
+        alpha = alpha.filter(ImageFilter.MedianFilter(5))
+        # Close small gaps inside patterned fabric before restoring the original size.
+        alpha = alpha.filter(ImageFilter.MaxFilter(9)).filter(ImageFilter.MinFilter(9))
     alpha = alpha.resize(image.size, Image.Resampling.LANCZOS)
     output = BytesIO()
     if framed:
-        result = flat_lay(image, alpha)
+        result = frame(image, alpha)
+        if result is None:
+            raise ValueError()  # HTTP 422 lets photo-intake keep the prepared source.
     else:
         result = Image.composite(image, Image.new("RGB", image.size, "white"), alpha)
     result.save(output, "JPEG", quality=90)
