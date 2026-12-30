@@ -145,3 +145,87 @@ testi de iyileştirme öncesinde 39 çağrı sınırını aştı. Son sürümde 
 `npm --prefix frontend test` 185/185 geçti. `npm --prefix frontend run typecheck`
 ve `npm --prefix frontend run lint` başarılı. Paylaşılan puanlama kodu için
 `npm --prefix backend test` 63/63 geçti.
+
+## #107 · Fotoğraf Stüdyosu referans ölçümü · 30 Aralık 2026
+
+[Ölçüm aracı](backend/segmenter/benchmark.py) [#106 kümesini](PILOT.md#106--fotoğraf-stüdyosu-karşılaştırma-kümesi--30-aralık-2026)
+kullanır. Sabit manifestin SHA-256 değeri
+`42e1ba19c0b75c9c98d9b6ad7f8580584c4a0b1e087dcd476865128009839b71`.
+40 geliştirme, 40 değerlendirme ve 20 zor örneğin tümünü koru. Sonuçları açmadan
+önce belirlenen tercih paydası yalnızca `evaluation` içindeki 24 `tilt` örneğidir.
+En az %60 (15/24) yeni tercihi ve 100 üründe sıfır kritik değişiklik gerekir.
+Eşitlikler ve başarısız çiftler kazanım getirmez. Paydası sıfır olan grupta
+`preference=null` ve `passed=false` döner.
+
+### Mevcut flat_lay
+
+`5dd7c5a` sürümünde Intel Core i5-11400H, Docker Linux, Python 3.12.16,
+ONNX Runtime 1.23.2 (CPU, iki iş parçacığı), NumPy 2.2.6 ve Pillow 12.2.0
+kullanıldı. Model yüklendikten sonra ön ısıtma yapmadan sırayla 100 kez
+`segment(body, framed=True)` çağrıldı. JPEG çözme ve kodlama dahil, disk,
+kusur denetimi ve ağ hariç toplam 145,117 sn, ilk çağrı 1,373 sn,
+sıralı 95. süre **1,698 sn** (hedef ≤12 sn). Model yükleme ve denetimler
+dahil süreç tepe RSS değeri 700384 KiB (684 MiB). Telefon bekleme süresi ölçülmedi.
+
+| Kategori | Mod | Katalog çıktısı / tümü | Hata | Eğiklik kaldı / eğik değerlendirme | Ek düzeltme / tümü |
+| --- | --- | ---: | ---: | ---: | ---: |
+| top | flat_lay | 13/13 | 0 | 3/3 | 0/13 (%0) |
+| top | hanger | 11/11 | 0 | 3/3 | 0/11 (%0) |
+| bottom | flat_lay | 10/10 | 0 | 3/3 | 0/10 (%0) |
+| bottom | hanger | 14/14 | 0 | 3/3 | 0/14 (%0) |
+| one_piece | flat_lay | 13/13 | 0 | 3/3 | 0/13 (%0) |
+| one_piece | hanger | 11/11 | 0 | 3/3 | 0/11 (%0) |
+| outerwear | flat_lay | 10/10 | 0 | 3/3 | 0/10 (%0) |
+| outerwear | hanger | 14/14 | 0 | 3/3 | 0/14 (%0) |
+| footwear | flat_lay | 2/2 | 0 | 0/0 | 0/2 (%0) |
+| accessory | flat_lay | 2/2 | 0 | 0/0 | 0/2 (%0) |
+| **Toplam** | | **100/100** | **0** | **24/24** | **0/100 (%0)** |
+
+Referans yalnızca katalog çerçevesini uygular. Ek geometrik düzeltme yoktur.
+Sentetik ürünlerde alt kenarın x=380 ve x=520 sütunlarındaki yükseklik farkı
+≥10 piksel ise eğiklik sayıldı. Geliştirmede de 24/24 eğiklik kaldı.
+`audit` ölçülemeyenleri `None` olarak ayırır. Kaynak kumaş rengine kanal
+başına ±25 yakın piksellerin alanında %10'u aşan kayıp veya artış 0/96.
+Düşük kontrast nedeniyle iki ayakkabı ve iki aksesuar bu ölçümün dışında.
+Bu kontroller gerçek kumaş, logo ve kesim doğruluğunu kanıtlamaz.
+
+### Tekrar çalıştırma
+
+Depo kökünde PowerShell, Docker ve yerel Pillow 12.2.0 kullan.
+Her yeni referans için boş dizin seç. Sonraki sürümlerde aynı `input` ve
+`old` dizinlerini koru. `old/metrics.json` her çağrının süresini ve durumunu içerir.
+
+```powershell
+python -m unittest discover -s backend/segmenter -p "test_benchmark.py"
+docker build -t kombinai-photo-kombinai-segmenter backend/segmenter
+$out = Join-Path $env:TEMP 'kombinai-107-run'
+New-Item -ItemType Directory -Path $out
+docker run --rm --network none -v "${PWD}/backend/segmenter:/src:ro" -v "${out}:/data" -e PYTHONPATH=/src kombinai-photo-kombinai-segmenter:latest sh -ec 'python -B /src/dataset.py /data/input && python -B /src/benchmark.py measure /data/input /data/old'
+python backend/segmenter/benchmark.py audit "$out/input" "$out/old"
+```
+
+### Kör tur
+
+1. Adayın aynı CPU'da ürettiği JPEG'leri aynı ürün adlarıyla `new` dizinine koy.
+   `new/applied.json` içinde 100 kodun her biri için ek dönüşümün gerçekten
+   uygulanıp uygulanmadığını kaydet (`{"SYN-001": true, "SYN-002": false, ...}`).
+   Güvenli geri dönüşte çıkan JPEG'i koru ve `false` yaz. Eksik veya okunamayan
+   çıktı başarısız çift sayılır.
+2. `python backend/segmenter/benchmark.py prepare "$out/input" "$out/old" "$out/new" "$out/round"`
+   çalıştır. Yalnızca `round/sheets` dizinini iki bağımsız kişiye göster.
+   Her kart soldan sağa orijinal, A, B sırasındadır. Ürün başına rastgele
+   atanan tarafı içeren `key.json` oylar kesinleşene kadar kapalı kalır.
+3. Her kişi ayrı `ballot.json` kopyasında `vote` alanına `A`, `B` veya `tie`
+   yazar. Orijinale göre kritik ürün değişikliklerini ilgili tarafın listesine
+   ekler. Örnek kayıt `{"vote":"A","A":[],"B":["logo"]}`.
+   Kopyaları `round/1.json` ve `round/2.json` olarak kaydet.
+   Ayrışan kartları önceki oyları göstermeden üçüncü kişiye ver.
+   Kararı `round/3.json` dosyasına kaydet. Ayrışma yoksa `{}` kullan.
+4. `python backend/segmenter/benchmark.py score "$out/round"` çalıştır.
+   Üçüncü oy ayrışmayı çözer. Herhangi bir değerlendiricinin yeni tarafta
+   bildirdiği kritik değişiklik kabulü engeller. Rapor kategori ve mod başına
+   `wins/eligible`, `applied/total`, oranlar, hata ve kritik ürün sayılarını verir.
+
+Kontrol turunda aynı 100 JPEG iki tarafa kondu. Sentetik eşitlik oylarıyla
+0/24 kazanım ve `passed=false` doğrulandı. Yeni sürüm ve gerçek insan oyları
+henüz yok. Tercih hedefi ve kritik değişiklik kabulü açık.
