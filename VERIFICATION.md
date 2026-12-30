@@ -229,3 +229,67 @@ python backend/segmenter/benchmark.py audit "$out/input" "$out/old"
 Kontrol turunda aynı 100 JPEG iki tarafa kondu. Sentetik eşitlik oylarıyla
 0/24 kazanım ve `passed=false` doğrulandı. Yeni sürüm ve gerçek insan oyları
 henüz yok. Tercih hedefi ve kritik değişiklik kabulü açık.
+
+## #110 · Işık ve hafif kırışıklık düzeltmesi · 30 Aralık 2026
+
+`server.RELIGHT_ENABLED = False` kalır. Yalnızca ölçüm sürecinde açılan
+`relight`, `/flat-lay` için kadrajdan önce çalışır. 5×5 çevrede maske
+güveni ve renk aralığını denetler. Baskın kumaş güvenilir alanın yarısını
+aşmazsa önceki görüntüyü korur. Yumuşak gölgelerde üç kanala aynı miktarı
+ekler veya çıkarır (en fazla 8/255). Dikiş, baskı, doku ve derin kıvrım
+koruması renk ve kontrast tahminine dayanır.
+
+`python -m unittest discover -s backend/segmenter -p "test_lighting.py"`
+ile 7 test geçti. Aynı sentetik SYN-001 kalıbında düz renk, kot dokusu,
+çizgiler ve yazılı tişört piksel düzeyinde değişmedi. Gölgeli beyaz tişörtte
+gölge merkezi aydınlandı, arka plan aynı kaldı. Ayrı ince dokuma örneğinde
+komşu piksel farkı 6/255 olarak korundu.
+
+### Faz 0 sonucu
+
+#107 ile aynı Intel Core i5-11400H ve aynı manifest kullanıldı. Docker'da
+ısınma turu olmadan 100/100 JPEG üretildi. İlk çağrı 1,602 sn, toplam
+157,860 sn, p95 **1,691 sn** (hedef ≤12 sn), tepe RSS 684380 KiB.
+Renk alanı 96 örnekte ±%10 sınırında kaldı. Dört örnekte kontrast
+yetersizdi. Kadraj sonrası 24 eğik değerlendirme örneğinde eğiklik kalmadı.
+
+Işık düzeltmesi yalnızca SYN-015'te uygulandı (1/100). Tercih paydasındaki
+24 örneğin hiçbirinde uygulanmadı. Sabit kümede etiketli kusur eğikliktir.
+Bu nedenle bu tur ışık iyileşmesini göstermez. 100 kör karşılaştırma kartı
+hazırlandı. Bağımsız oylar olmadan ≥15/24 tercih ve 100 üründe sıfır kritik
+değişiklik doğrulanamadı. Yalnızca süre eşiği geçti. Özellik kapalı kalır.
+
+### Ölçümü tekrarlama
+
+#107'de saklanan girdileri ve eski JPEG'leri kullan. Aşağıdaki örnekte
+`$baseline` bu iki dizinin üst klasörüdür. Her turda boş bir çıktı yolu seç.
+
+```powershell
+docker build -t kombinai-segmenter:issue-110 backend/segmenter
+$baseline = Join-Path $env:TEMP 'kombinai-107-baseline'
+$out = Join-Path $env:TEMP 'kombinai-110'
+$inputDir = Join-Path $baseline 'input'
+New-Item -ItemType Directory -Path $out | Out-Null
+@'
+from pathlib import Path
+import benchmark, server
+source, dest = Path('/input'), Path('/data/new')
+server.RELIGHT_ENABLED = True
+original = server.relight
+flags = []
+def track(image, alpha):
+    result = original(image, alpha)
+    flags.append(result is not image)
+    return result
+server.relight = track
+benchmark.measure(source, dest)
+rows = benchmark.read_json(dest / 'metrics.json')['rows']
+benchmark.write_json(dest / 'applied.json', {r['product_id']: flag and not r['failed'] for r, flag in zip(rows, flags, strict=True)})
+'@ | docker run --rm -i --network none -v "${PWD}/backend/segmenter/benchmark.py:/app/benchmark.py:ro" -v "${inputDir}:/input:ro" -v "${out}:/data" kombinai-segmenter:issue-110 python -B -
+python backend/segmenter/benchmark.py audit "$baseline/input" "$out/new"
+python backend/segmenter/benchmark.py prepare "$baseline/input" "$baseline/old" "$out/new" "$out/round"
+```
+
+`applied.json`, kadrajdan önce en az bir pikseli değişen ve JPEG üreten
+örnekleri işaretler. #107'deki kör turu `$out/round` üzerinde tamamla.
+#107 ile karşılaştırma #109 kadraj değişikliklerini de içerir.
