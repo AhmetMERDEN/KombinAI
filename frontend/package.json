@@ -8,7 +8,8 @@
     "start:wifi": "node scripts/start-wifi.cjs",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "jest --runInBand"
+    "test": "jest --runInBand",
+    "test:category": "jest --runInBand category.test.tsx"
   },
   "jest": {
     "preset": "jest-expo"
