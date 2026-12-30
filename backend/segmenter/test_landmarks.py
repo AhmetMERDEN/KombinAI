@@ -5,7 +5,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 from dataset import synthetic_image, synthetic_manifest
-from landmarks import locate
+from landmarks import locate, symmetry
 
 
 def sample(row):
@@ -75,6 +75,29 @@ class LandmarkTests(unittest.TestCase):
             ImageDraw.Draw(mask).rectangle(box, 0)
             self.assertEqual(locate(self.image, mask, "top", "flat")[0], {})
 
+    def test_tapered_waist_and_uneven_cuffs(self):
+        mask = Image.new("L", self.mask.size)
+        draw = ImageDraw.Draw(mask)
+        draw.polygon([(200, 110), (400, 100), (500, 700), (340, 690),
+                      (300, 300), (260, 696), (100, 706)], 255)
+        points = locate(self.image, mask, "bottom", "flat")[0]
+        self.assertTrue(points)
+        self.assertAlmostEqual(points["left_hem"][1] - points["right_hem"][1], 6, delta=1)
+        for point in points.values():
+            self.assertGreaterEqual(mask.getpixel(point), 128)
+
+    def test_cuff_needs_broad_support(self):
+        image, mask = sample(dict(synthetic_manifest()[0], category="bottom"))
+        ImageDraw.Draw(mask).rectangle((167, 600, 240, 652), 0)
+        self.assertEqual(locate(image, mask, "bottom", "flat")[0], {})
+
+    def test_fragmented_first_waist_row(self):
+        image, mask = sample(dict(synthetic_manifest()[0], category="bottom"))
+        ImageDraw.Draw(mask).line((270, 215, 330, 215), 0)
+        points = locate(image, mask, "bottom", "flat")[0]
+        self.assertTrue(points)
+        self.assertEqual(points["left_waist"], (167, 216))
+
     def test_categories(self):
         for category in ("top", "outerwear", "one_piece", "bottom"):
             image, mask = sample(dict(synthetic_manifest()[0], category=category))
@@ -103,7 +126,7 @@ if __name__ == "__main__":
     import server
 
     counts = Counter()
-    elapsed = Counter()
+    elapsed = 0
     for row in synthetic_manifest():
         if row["split"] != "development":
             continue
@@ -112,14 +135,16 @@ if __name__ == "__main__":
         image, mask = server._mask(source.getvalue(), True)
         mode = "flat" if row["mode"] == "flat_lay" else "hanger"
         category = row["category"]
-        for threshold in (.85, .95):
-            with patch("landmarks.MIN_SYMMETRY", threshold):
-                start = process_time_ns()
-                for _ in range(10):
-                    points, cleaned, status = locate(image, mask, category, mode)
-                elapsed[threshold] += process_time_ns() - start
-            counts[threshold, category, mode, "points" if points else status] += 1
+        start = process_time_ns()
+        for _ in range(10):
+            points, cleaned, status = locate(image, mask, category, mode)
+        elapsed += process_time_ns() - start
+        # Compare the historical pre-alignment filters with unfiltered detection.
+        binary = Image.fromarray(np.asarray(cleaned) >= 128)
+        score = symmetry(np.asarray(binary.crop(binary.getbbox()))) if points else 0
+        for threshold in (0, .85, .95):
+            found = points and score >= threshold
+            counts[threshold, category, mode, "points" if found else status] += 1
     for group, count in sorted(counts.items()):
         print(*group, count)
-    for threshold, duration in elapsed.items():
-        print(threshold, duration / (40 * 10 * 1e6), "ms/image")
+    print("locate", elapsed / (40 * 10 * 1e6), "ms/image")

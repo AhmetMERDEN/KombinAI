@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="tr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>KombinAI · Görsel karşılaştırma</title>
+<style>
+*{box-sizing:border-box}
+body{margin:auto;padding:20px 4vw;max-width:1450px;background:#f7f7f3;color:#152c29;font:16px/1.4 system-ui}
+header,footer,.row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+header{font-size:14px}strong{font-size:18px}progress{width:100%;height:6px;accent-color:#087563}
+h1{font-size:clamp(21px,2vw,32px);letter-spacing:-.04em;margin:12px 0 3px}
+p{margin:0 0 12px;color:#4c605e;font-size:14px}
+main{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:12px auto;max-width:min(100%,123vh)}
+figure{margin:0;min-width:0;text-align:center;font-weight:650}
+.frame{margin-top:6px;overflow:hidden;border-radius:12px;cursor:zoom-in;position:relative;background:white}
+img{width:300%;display:block;transform:translateX(var(--x));user-select:none;pointer-events:none}
+.zoom .frame{cursor:zoom-out}
+.zoom img{transform-origin:var(--origin) var(--y);transform:translateX(var(--x)) scale(2.6)}
+.row{justify-content:center;margin:12px auto}
+button,select{font:inherit;cursor:pointer;background:white;border:1px solid #bfcac6;color:inherit;border-radius:10px;padding:9px 16px}
+button:hover{border-color:#087563}
+button[aria-pressed=true],.primary{color:white;background:#086251;border-color:#086251}
+button:disabled{opacity:.4;cursor:default}
+.choice button{min-width:110px;font-weight:650}
+label{cursor:pointer}input{accent-color:#086251;width:17px;height:17px;vertical-align:middle}
+footer{border-top:1px solid #d9dfda;padding-top:12px;font-size:14px}
+#status{color:#50635f;text-align:center;margin-top:8px}
+@media(max-width:700px){body{padding:12px}main{grid-template-columns:1fr 1fr;gap:6px}
+figure:first-child{grid-column:span 2;width:24%;margin:auto}button,select{padding:8px}
+.choice button{min-width:75px}.row,footer{font-size:13px;gap:6px}}
+</style>
+<header><strong>KombinAI</strong><span id="count"></span><span id="total"></span></header>
+<progress></progress>
+<div class="row" style="justify-content:space-between">
+<h1>Hangisi katalog için daha iyi?</h1>
+<button id="zoom">Yakınlaştır</button>
+</div>
+<p>Orijinal kesimi ve detayları koruyan, daha düzgün hizalanmış görüntüyü seç. Fark göremiyorsan “Eşit” de.</p>
+<main>
+<figure>Orijinal<div class="frame"><img alt="Kaynak fotoğraf" style="--x:0%"></div></figure>
+<figure>A<div class="frame"><img alt="A seçeneği" style="--x:-33.333333%"></div></figure>
+<figure>B<div class="frame"><img alt="B seçeneği" style="--x:-66.666667%"></div></figure>
+</main>
+<div class="row choice">
+<button data-vote="A">A</button><button data-vote="tie">Eşit</button><button data-vote="B">B</button>
+</div>
+<div class="row">
+<span>Kesim, kumaş, logo veya desen bozulduysa işaretle.</span>
+<label><input type="checkbox" id="A"> A bozuk</label>
+<label><input type="checkbox" id="B"> B bozuk</label>
+</div>
+<footer>
+<button id="prev">Geri</button>
+<select id="jump" aria-label="Kart seç"></select>
+<button id="next" class="primary">Sonraki</button>
+<button id="save">Oyları indir</button>
+</footer>
+<p id="status" role="status"></p>
+<script>
+const {cards,reviewer,storage,version}=/*ROUND*/;
+const $=id=>document.getElementById(id);
+const choices=document.querySelectorAll('[data-vote]');
+const pictures=[...document.querySelectorAll('img')];
+const valid=v=>['A','B','tie'].includes(v?.vote);
+let votes={},persist=true;
+try{
+  const saved=JSON.parse(localStorage.getItem(storage)||'{}');
+  for(const [id] of cards){
+    const v=saved[id];
+    if(valid(v)) votes[id]={vote:v.vote,A:v.A?.length?['damage']:[],B:v.B?.length?['damage']:[]};
+  }
+}catch{persist=false}
+const missing=()=>cards.findIndex(([id])=>!valid(votes[id]));
+let index=Math.max(0,missing());
+function refresh(){
+  const vote=votes[cards[index][0]];
+  const done=cards.filter(([id])=>valid(votes[id])).length;
+  $('count').textContent='Kart '+(index+1)+' / '+cards.length;
+  $('total').textContent=done+' oy · Tur '+version+' · Değerlendirici '+reviewer;
+  document.querySelector('progress').value=done/cards.length;
+  choices.forEach(button=>button.setAttribute('aria-pressed',button.dataset.vote===vote?.vote));
+  for(const side of ['A','B']) $(side).checked=!!vote?.[side]?.length;
+  $('prev').disabled=index===0;
+  $('next').disabled=!valid(vote)||(index===cards.length-1 && missing()<0);
+  $('next').textContent=index===cards.length-1?'İlk eksik':'Sonraki';
+  $('save').disabled=done!==cards.length;
+  $('save').className=done===cards.length?'primary':'';
+  $('jump').replaceChildren(...cards.map(([id],i)=>new Option((i+1)+(valid(votes[id])?' ✓':' —'),i)));
+  $('jump').value=index;
+  $('status').textContent=done===cards.length?'Tüm kartlar hazır. Oyları indir ve JSON dosyasını sohbete ekle.':
+    persist?'Oylar bu tarayıcıda saklanır. Yakınlaştırınca görsel üzerinde gezin.':'Yerel kayıt kapalı. İndirene kadar sekmeyi açık tut.';
+}
+function update(vote){
+  votes[cards[index][0]]={vote,A:$('A').checked?['damage']:[],B:$('B').checked?['damage']:[]};
+  try{localStorage.setItem(storage,JSON.stringify(votes))}catch{persist=false}
+  refresh();
+}
+function show(i){
+  if(i<0||i>=cards.length)return;
+  index=i;
+  pictures.forEach(img=>img.src='data:image/jpeg;base64,'+cards[i][1]);
+  zoom(false);
+  refresh();
+}
+function focusAt(x,y){
+  pictures.forEach((img,i)=>{
+    img.style.setProperty('--origin',(i+x)*100/3+'%');
+    img.style.setProperty('--y',y*100+'%');
+  });
+}
+function zoom(on){
+  document.body.classList.toggle('zoom',on);
+  $('zoom').textContent=on?'Tam görünüm':'Yakınlaştır';
+  focusAt(.5,.5);
+}
+const zoomed=()=>document.body.classList.contains('zoom');
+$('zoom').onclick=()=>zoom(!zoomed());
+for(const img of pictures){
+  const frame=img.parentElement;
+  const pan=e=>focusAt(e.offsetX/frame.clientWidth,e.offsetY/frame.clientHeight);
+  frame.onclick=e=>{zoom(!zoomed());pan(e)};
+  frame.onpointermove=e=>{if(zoomed())pan(e)};
+}
+choices.forEach(button=>button.onclick=()=>update(button.dataset.vote));
+for(const side of ['A','B']) $(side).onchange=()=>update(votes[cards[index][0]]?.vote);
+$('jump').onchange=e=>show(Number(e.target.value));
+$('prev').onclick=()=>show(index-1);
+$('next').onclick=()=>show(index===cards.length-1?missing():index+1);
+$('save').onclick=()=>{
+  if(missing()>=0)return;
+  const link=document.createElement('a');
+  link.href=URL.createObjectURL(new Blob([JSON.stringify(votes,null,2)],{type:'application/json'}));
+  link.download='KombinAI-115-'+(version===1?'':'tur'+version+'-')+reviewer+'.json';
+  link.click();
+  setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+};
+show(index);
+</script>
+</html>

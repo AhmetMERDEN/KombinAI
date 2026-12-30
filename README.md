@@ -229,15 +229,20 @@ dolapta kalmalıdır. Yeni listeyi onaylayabilir veya **Vazgeç** ile dönebilir
 
 [`locate`](backend/segmenter/landmarks.py) kaynak görüntüdeki piksel koordinatlarını,
 alfa maskesini ve işlem durumunu döndürür. Üst, dış giyim ve tek parçada yaka,
-omuz ve kol uçlarını, pantolonda bel ve paça kenarlarını arar. Maske ile yatay
-aynasının kesişim/birleşim oranı en az 0,95 olmalıdır. Kesim veya noktalar
-belirsizse sözlük boş kalır. Ayakkabı ve aksesuarda genel kadraj sürer.
-Bu aşama noktaları kullanarak ürünü dönüştürmez.
+omuz ve kol uçlarını, pantolonda bel ve paça kenarlarını arar. Bel için üst
+bölgedeki ilk geniş satırı, her paça için alt kenarın medyan yüksekliğini
+kullanır. Noktalar belirsizse sözlük boş kalır. Ayakkabı ve aksesuarda
+genel kadraj sürer. Nokta tespiti ürünü dönüştürmez.
+
+Geometri açıldığında [hizalama](backend/segmenter/geometry.py) sonrasında
+maske ile yatay aynasının kesişim/birleşim oranı hem artmalı hem de en az
+0,95 olmalıdır. Aksi halde önceki kadraj korunur.
 
 Yalnızca `hanger` modunda, kumaştan renk ve biçim olarak ayrılan, altında
 boşluk bulunan kanca maskeden çıkarılır. Askı kumaşa bağlı görünüyorsa
-veya fotoğraftaki sap maske boşluğunda devam ediyorsa sunucu kaynak JPEG'i
-`incomplete` ile döndürür. Görünmeyen kumaş doldurulmaz.
+veya fotoğraftaki sap maske boşluğunda devam ediyorsa `locate` durumu
+`incomplete` olarak işaretler. Sunucu hizalamayı atlayıp görünen kumaşı
+kadrajlar. Görünmeyen kumaş doldurulmaz.
 
 [#106 geliştirme kümesinde](backend/segmenter/dataset.py) aynı U²-Net maskeleriyle
 iki kontur eşiğini karşılaştırdık. Her hücre **nokta bulunan / reddedilen** ürün
@@ -253,13 +258,15 @@ tamamında ret nedeni olası örtüşmeydi.
 
 Yerel Docker ölçümünde görüntü başına ortalama CPU süresi 0,85 eşiğinde
 1,05 ms, 0,95 eşiğinde 0,94 ms oldu. Süreler donanıma göre değişir.
-İki eşik aynı kapsamı sağladığından daha yüksek simetri şartını seçtik.
+Bu ilk ölçümde iki eşik aynı kapsamı sağladı. #115 ile simetri kontrolü
+hizalama sonrasına taşındı.
 Kontur hesabı mevcut NumPy ve Pillow paketlerini kullanır. Ek model ağırlığı,
 çıkarım veya model lisansı gerektirmez. Sentetik sayılar gerçek fotoğraf
 doğruluğunu ölçmez. Ayrık kanca ve ince bluz askısı ayrı birim testlerindedir.
 
 Depo kökünde PowerShell ile testleri ve CPU karşılaştırmasını çalıştırın.
-Ölçüm her örnekte yalnızca `locate` çağrısını 10 kez zamanlar.
+Ölçüm her örnekte yalnızca `locate` çağrısını 10 kez zamanlar. Çıktıda
+`0` güncel nokta tespitini, `0.85` ve `0.95` eski ön filtrelerin etkisini gösterir.
 
 ```powershell
 python -m unittest discover -s backend/segmenter -p "test_landmarks.py"

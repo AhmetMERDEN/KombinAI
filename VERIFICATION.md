@@ -296,6 +296,75 @@ python backend/segmenter/benchmark.py prepare "$baseline/input" "$baseline/old" 
 
 ## #115 · Kol, omuz ve paça hizalama
 
+### Kapatma kararı
+
+İkinci turda tek değerlendirici 24 örneğin 9'unda (%37,5) adayı,
+3'ünde önceki çıktıyı tercih etti. 12 çift eşit sayıldı. Aday paçada
+8/8, omuz ve kolda 1/8, yalnız kolda 0/8 tercih aldı. Üç gerçek
+fotoğraf dahil 27 kartta kritik bozulma bildirilmedi.
+
+Proje sahibi bu sonucu mevcut kapsam için yeterli buldu. #115 bu kararla
+kapatılıyor. 15/24 tercih hedefine ulaşılmadı ve iki bağımsız değerlendiricinin
+yer aldığı kabul turu tamamlanmadı. Geometri varsayılan olarak kapalı kalır.
+Maske düzeltmesi etkindir. Yeni sorunlar ayrı takip edilebilir.
+
+### Bölgesel kayma için bağımsız A/B turu
+
+İlk turda bir değerlendirici 24 çiftin 7'sinde adayı seçti. Kapüşonluda
+her iki tarafta kumaş kaybı işaretledi. İlk turun oylarını sonraki tura
+taşımayın. İkinci tur için aşağıdaki `prepare` ve `score` komutlarının
+sonuna ayrı bir argüman olarak `2` ekleyin. Yeni tur REG-049–072
+örneklerinde 5, 7, 9 ve 11 piksel kayma kullanır. Üç IMG fotoğrafı
+yeniden işlenir. İki taraf da aynı güncel maskeyi kullanır.
+
+Paça boyunca sabit kayma, yaka sınırında duran omuz düzeltmesi ve iç
+manşet desteği sonrasında 24 kontrollü model testinde kalan en büyük
+yükseklik farkı 1 piksel oldu. 61 birim testi geçti. Önceki ve yeni
+hizalamayı aynı maskelerde karşılaştırdık. Ürün sınırları içinde ikili
+maskeyle yatay aynasının farklı olduğu piksel sayısı toplamı REG-001–024
+için 45.694'ten 35.354'e indi. REG-001 ve REG-005'te fark arttı.
+İlk turdaki kaymaların mutlak değerini bir azaltarak oluşturulan ayrı
+REG-025–048 grubunda toplam 47.468'den 39.242'ye indi. Bu ölçüm insan
+tercihini göstermez.
+
+İki yan kenarda güçlü maske uyuşmazlığı varsa servis 180 derece döndürülmüş
+görüntüyü de kontrol eder. Bu düzeltme geometri kapalıyken de çalışır.
+Kapüşonlunun kollarındaki boşluklar azaldı. Sağ manşette bulanıklık kaldı.
+100 sabit örneğin JPEG'leri korundu. Son omuz ayarı öncesinde ölçülen
+p95 1,83 sn idi. Son ayar aynı 100 maskede dönüşüm uygulamadı.
+
+`regional.py` sabit #106 kümesini değiştirmez. Yeni turda düz zeminde
+8 kol, 8 omuz ve kol, 8 paça örneği bulunur. Her grupta sağ ve sol
+taraf ayrı ayrı 6, 8, 10 ve 12 piksel kayar. Renk ve ölçüler örnek
+kimliğinden üretilir. Üç IMG fotoğrafı yalnızca kritik bozulma kontrolüne
+katılır. Bu tur askılı çekim veya gerçek fotoğraflarda tercih kanıtı sağlamaz.
+
+Depo kökünden her tur için yeni bir klasör kullanın. HTML dosyalarının içinde
+fotoğraflar bulunur. Yalnızca izinli değerlendiriciye kendi dosyasını verin.
+Tur anahtarını ve kaynak klasörü paylaşmayın.
+
+```powershell
+docker build -t kombinai-segmenter:issue-115 backend/segmenter
+$out = New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid().ToString()))
+docker run --rm --network none -v "${PWD}/backend/segmenter:/src:ro" -v "${PWD}/backend/tests:/photos:ro" -v "${out}:/data" kombinai-segmenter:issue-115 python -B /src/regional.py prepare /data/local /photos
+$round = Join-Path $out 'local/round'
+```
+
+İki kişi `AB-1.html` ve `AB-2.html` ile bağımsız oy verir. İndirilen
+JSON dosyalarını aynı turun klasöründe `1.json` ve `2.json` olarak saklayın.
+Ayrışan kartlar için #107'deki üçüncü oy kuralını uygulayın. Ayrışma
+yoksa `3.json` içeriği `{}` olur. Sonucu aşağıdaki komutla hesaplayın.
+
+```powershell
+python -B backend/segmenter/regional.py score "$round"
+```
+
+Başarısız veya aynı çıktılar ve eşit oylar kazanım sayılmaz. Payda 24
+kalır. Bu turda başarı için en az 15 tercih ve adayda sıfır kritik
+bozulma gerekir. Sonuç, 100 örneklik özgün rapordan ayrı değerlendirilir.
+
+### Geometri sınırları
+
 `GEOMETRY_ENABLED = False` varsayılandır. Işık ayarından bağımsızdır.
 Her taraf en çok ürün yüksekliğinin %2'si ve 12 piksel kadar kayabilir.
 RGB ve alfa aynı kaynak piksellerini kullanır. Güvenilir eşler yoksa,
@@ -316,6 +385,70 @@ içeriyor. Hiçbirinde çıktı değişmedi. 100 kör kart hazırlandı. Bağım
 oylar olmadan ≥15/24 tercih ve 0/100 kritik değişiklik doğrulanmadı.
 Boş kusur grubu geçemez. Gerçek bölgesel kaymaları içeren izinli örneklerle
 ayrı bir kör tur yapılana kadar geometri kapalı kalır.
+
+### Referans noktası düzeltmesi · 30 Aralık 2026
+
+Bel için üst %5 içinde yeterince geniş ve dolu ilk satır, paçalar için
+alt kenarın medyan yüksekliği kullanılır. Maske ile aynasının kesişim/birleşim
+oranı hizalamadan sonra artmalı ve en az 0,95 olmalı. Geometri kapalı kalır.
+
+53 test yerelde ve Docker'da geçti. Aşağıdaki ek kontrol, sağ ve sol tarafta
+2–12 piksel kayma içeren 24 JPEG'i U²-Net ile işler. Her çiftin düşey
+farkını hizalamadan önce ve sonra ölçer. Depo kökünden çalıştırın.
+
+```powershell
+docker build -t kombinai-segmenter:issue-115 backend/segmenter
+docker run --rm --network none -v "${PWD}/backend/segmenter:/src:ro" kombinai-segmenter:issue-115 python -B /src/test_geometry.py
+```
+
+Kontrollü 24 örneğin tamamında fark azaldı. En büyük kalan fark omuz ve
+kolda 1, paçada 3 piksel. Bu örnekler sabit tercih kümesine dahil değildir.
+
+Üç gerçek fotoğrafta JPEG değişmedi. Kapüşonluda kadraj sınırı hâlâ geçerli.
+Beyaz üstte omuz farkı 40, kol farkı 64 piksel. İkisi de taraf başına
+12 piksel sınırını aşıyor. Pantolonda iki paçanın medyanı da y=1112.
+
+100 sabit örnekte p95 1,52 sn, üç gerçek fotoğrafta 2,21 sn ölçüldü.
+Son parçalı bel satırı düzeltmesinden sonra aynı 103 maskeyle iki kolun
+JPEG'leri yeniden doğrulandı. SYN-026'da bel bulundu. Çıktılar değişmedi.
+Geometri kapalıyken 100/100 Faz 1 eşleşmesi korundu.
+
+**Kabul açık.** Sabit 24 eğik örnekte 12 askı örtüşmesi, 11 eksik nokta
+ve bir sınır aşımı var. Geometri açık ve kapalı JPEG'ler aynı. Bağımsız
+kör oylarla 15/24 tercih ve sıfır kritik değişiklik doğrulanmadı.
+
+### #132 sonrası ilk ölçüm · 30 Aralık 2026
+
+`86b7e3b` sürümünde ışık kapalıyken aynı maskeyi iki kola verdik. Süreye
+maske çıkarımı ve geometri açık stüdyo işlemi dahil. 47 segmentasyon testi
+geçti. Bunların 6'sı geometri testi.
+
+| Küme | JPEG değişti | p95 |
+| --- | ---: | ---: |
+| Sabit #106 kümesi | 0/100 | 1,45 sn |
+| Bu kümedeki kusurlu değerlendirme örnekleri | 0/24 | 1,47 sn |
+| Gerçek IMG fotoğrafları | 0/3 | 2,25 sn |
+
+Geometri kapalıyken 100/100 çıktı Faz 1 arşiviyle aynıydı (SYN-015 için
+ışık kapalı kopya). 24 eğik örneğin 12'sinde askı kontrolü `incomplete`
+döndürdü. Diğer 12'sinde referans noktaları bulunamadı.
+
+`backend/tests/intake.live.mjs` içindeki `preparedPhoto` ile hazırlanan üç
+IMG fotoğrafını düz zeminde değerlendirdik. 134203_144 kodlu kapüşonluda
+kadraj sınırı nedeniyle hizalama atlandı. A ve B'de sağ kolda maske kaybı
+görülüyor. 134244_027 kodlu üstte ve 134303_507 kodlu pantolonda güvenilir
+referans noktaları bulunamadı. Üç çiftte de A ve B bayt düzeyinde aynı.
+
+Ek kontrolde `test_geometry.garment` ile üst ve pantolonun sağ tarafını
+2, 4, 6, 8, 10 ve 12 piksel kaydırıp her örneğin aynasını da kullandık.
+Bilinen maskeyle 6/12 üstte omuz ve kol, 12/12 pantolonda paça yükseklik
+farkı sıfırlandı. Aynı girdileri JPEG (kalite 95) olarak modelden geçirince
+6/12 üstte ve 1/12 pantolonda çıktı değişti. Kalan 17 örnekte referans
+noktaları bulunamadı. Bu kontrol tercih ölçümüne dahil edilmedi.
+
+**İlk ölçüm.** Rastgele sıralı karşılaştırma kartları hazırlandı. İki
+bağımsız değerlendiricinin oyları yok. 15/24 tercih ve 0/100 kritik
+değişiklik doğrulanmadı. Aynı çıktılar iyileşme kanıtı sayılmadı.
 
 ### Tekrar çalıştırma
 

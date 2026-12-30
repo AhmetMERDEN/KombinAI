@@ -13,6 +13,27 @@ def dark_pixels(result):
 
 
 class FramingTests(unittest.TestCase):
+    def test_clipped_sleeves_require_support_from_both_rotations(self):
+        with patch.dict("sys.modules", onnxruntime=Mock()):
+            import server
+        source = BytesIO()
+        self.image.save(source, "JPEG")
+        torso = np.zeros((320, 320), dtype=np.float32)
+        torso[50:270, 95:225] = 1
+        direct = torso.copy()
+        direct[100:180] = .85
+        rotated = direct.copy()
+        rotated[120:140, :90] = 0
+        inverted = direct.copy()
+        inverted[120:140, 230:] = 0
+        views = [direct, torso[:, ::-1], np.rot90(rotated, -1), inverted[::-1, ::-1]]
+        with patch.object(server, "predict", side_effect=views):
+            _, alpha = server._mask(source.getvalue(), True)
+        self.assertGreater(alpha.getpixel((30, 110)), 192)
+        self.assertGreater(alpha.getpixel((290, 110)), 192)
+        self.assertEqual(alpha.getpixel((30, 130)), 0)
+        self.assertEqual(alpha.getpixel((290, 130)), 0)
+
     def setUp(self):
         self.image = Image.new("RGB", (320, 320), "black")
         self.mask = Image.new("L", self.image.size)

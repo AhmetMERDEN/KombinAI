@@ -55,10 +55,18 @@ def _mask(body, framed):
     bg = np.bincount(bins[high < 0.1], minlength=4 * 128**2)
     mask = np.where(fg[bins] * 2 > bg[bins], high, low)
     # A third view can reject background caught between a sleeve and the torso.
-    if framed and (high - low > 0.5).mean() > 0.05:
+    disputed = high - low > 0.5
+    if framed and disputed.mean() > 0.05:
         try:
             rotated = np.rot90(predict(image.transpose(Image.Transpose.ROTATE_270)))
-            mask = np.where((high - low > 0.5) & (rotated < 0.12), low, mask)
+            mask = np.where(disputed & (rotated < 0.12), low, mask)
+            # A flipped prediction can lose both clipped sleeves. Per-pixel
+            # colour votes then punch holes in folds. Require two other views.
+            if np.all(disputed[:, [0, -1]].mean(axis=0) > .02):
+                inverted = predict(image.transpose(Image.Transpose.ROTATE_180))[::-1, ::-1]
+                # Soft transition between weak and strong joint evidence.
+                support = np.clip((np.sqrt(high * rotated) - .18) * 4, 0, 1)
+                mask = np.clip(np.minimum(inverted, support), low, high)
         except ValueError:
             pass  # The two original views are still usable.
     alpha = Image.fromarray((mask * 255).astype(np.uint8))
