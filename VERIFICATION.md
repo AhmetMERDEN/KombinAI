@@ -293,3 +293,71 @@ python backend/segmenter/benchmark.py prepare "$baseline/input" "$baseline/old" 
 `applied.json`, kadrajdan önce en az bir pikseli değişen ve JPEG üreten
 örnekleri işaretler. #107'deki kör turu `$out/round` üzerinde tamamla.
 #107 ile karşılaştırma #109 kadraj değişikliklerini de içerir.
+
+## #115 · Kol, omuz ve paça hizalama
+
+`GEOMETRY_ENABLED = False` varsayılandır. Işık ayarından bağımsızdır.
+Her taraf en çok ürün yüksekliğinin %2'si ve 12 piksel kadar kayabilir.
+RGB ve alfa aynı kaynak piksellerini kullanır. Güvenilir eşler yoksa,
+kumaş içinde belirgin renk geçişi varsa, alan %1'den fazla değişirse
+veya simetri iyileşmezse mevcut kadraj korunur. Ayrıntı denetimi
+sezgiseldir. Düşük kontrastlı baskılarda insan incelemesi gerekir.
+
+#106'nın 100 sentetik JPEG'i, CPU, tek istek, ışık kapalı. Aynı maskeyle
+#114 güvenlik kontrollerini iki kolda da koruduk. Süreye maske çıkarımı
+ve açık stüdyo işlemi dahil. p95 **1,51 sn** (sınır 12 sn). 46 `ok`,
+2 `wrinkles`, 52 `incomplete`. Açık ve kapalı çıktılar 100/100 bayt
+düzeyinde aynıydı. Faz 1 arşiviyle (#110, ışık uygulanan SYN-015 yeniden
+kapalı üretildi) 48/100 aynıydı. Diğer 52 girdide her iki kol da #114
+akışında kaynak fotoğrafı korudu.
+
+**Kabul geçmedi.** Kusurlu değerlendirme kümesinin 24/24 örneği eğiklik
+içeriyor. Hiçbirinde çıktı değişmedi. 100 kör kart hazırlandı. Bağımsız
+oylar olmadan ≥15/24 tercih ve 0/100 kritik değişiklik doğrulanmadı.
+Boş kusur grubu geçemez. Gerçek bölgesel kaymaları içeren izinli örneklerle
+ayrı bir kör tur yapılana kadar geometri kapalı kalır.
+
+### Tekrar çalıştırma
+
+```powershell
+python -m unittest discover -s backend/segmenter -p "test_geometry.py"
+docker build -t kombinai-segmenter:issue-115 backend/segmenter
+$inputDir = Join-Path $env:TEMP 'kombinai-107-baseline/input'
+$out = Join-Path $env:TEMP 'kombinai-115'
+New-Item -ItemType Directory -Path $out -ErrorAction Stop | Out-Null
+@'
+from pathlib import Path
+from time import perf_counter
+from collections import Counter
+import benchmark, server
+source, dest = Path('/input'), Path('/data')
+rows = benchmark.inputs(source)
+original = server._mask
+times, flags, statuses = [], {}, Counter()
+for label in ('old', 'new'):
+    (dest / label).mkdir()
+for row in rows:
+    code = row['product_id']
+    name = code + '.jpg'
+    body = (source / name).read_bytes()
+    mode = 'flat' if row['mode'] == 'flat_lay' else 'hanger'
+    start = perf_counter()
+    layers = original(body, True)
+    server._mask = lambda *_: layers
+    server.GEOMETRY_ENABLED = True
+    new, status = server.studio(body, row['category'], mode)
+    times.append(perf_counter() - start)
+    statuses[status] += 1
+    server.GEOMETRY_ENABLED = False
+    old, _ = server.studio(body, row['category'], mode)
+    flags[code] = old != new
+    (dest / 'old' / name).write_bytes(old)
+    (dest / 'new' / name).write_bytes(new)
+print(statuses, sorted(times)[94], sum(flags.values()))
+benchmark.write_json(dest / 'new/applied.json', flags)
+benchmark.prepare(source, dest / 'old', dest / 'new', dest / 'round')
+'@ | docker run --rm -i --network none -v "${PWD}/backend/segmenter/benchmark.py:/app/benchmark.py:ro" -v "${inputDir}:/input:ro" -v "${out}:/data" kombinai-segmenter:issue-115 python -B -
+```
+
+Yeni turda boş bir çıktı dizini seç. `applied.json` son JPEG'in değişip
+değişmediğini gösterir. #107 kör oy prosedürünü `$out/round` üzerinde uygula.
