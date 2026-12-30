@@ -6,6 +6,7 @@ import onnxruntime as ort
 from PIL import Image, ImageFilter
 
 from framing import frame
+from landmarks import locate
 from lighting import relight
 
 
@@ -95,6 +96,9 @@ def studio(body, category, mode):
     if mode not in ("flat", "hanger", "unknown"):
         raise ValueError()
     image, alpha = _mask(body, True)
+    _, alpha, status = locate(image, alpha, category, mode)
+    if status == "incomplete":
+        return body, status
     foreground = np.asarray(alpha) >= 128
     # Ignore isolated edge noise. A continuous run suggests clipped fabric.
     for edge in (foreground[0], foreground[-1], foreground[:, 0], foreground[:, -1]):
