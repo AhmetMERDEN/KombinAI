@@ -1,7 +1,7 @@
 import jpeg from 'npm:jpeg-js@0.4.4';
 import { Buffer } from 'node:buffer';
 import { isAnalysisOutput, type PhotoAnalysis } from '../_shared/domain.ts';
-import { catalogPhoto } from '../_shared/catalog.ts';
+import { catalogPhoto, catalogPreview } from '../_shared/catalog.ts';
 import { modelTimeoutMs } from '../_shared/modelTimeout.ts';
 import { analyzePhoto } from '../_shared/model.ts';
 import { authenticate, readBody, readJson, reject } from '../_shared/request.ts';
@@ -187,12 +187,16 @@ Deno.serve(async request => {
     let saved;
     if (cleanup && !draft.uploaded) {
       if (result.status !== 'ready') return await analysisResponse(result);
-      const preview = cleaned && mode === 'catalog'
-        ? await catalogPhoto(source, cleaned, key, signal, (bytes, deadline) => processImage(bytes, deadline, 'catalog'))
-        : cleaned;
+      const preview = mode === 'catalog'
+        ? await catalogPreview(photo.bytes, cleaned, {
+          value: Deno.env.get('CATALOG_GENERATION_ENABLED'),
+          budgetReserved: false, // Phase 5 will reserve a generation slot for this draft.
+        }, cutout => catalogPhoto(source, cutout, key, signal,
+          (bytes, deadline) => processImage(bytes, deadline, 'catalog')))
+        : cleaned ?? photo.bytes;
       // Bind retries to the original digest, but store only the reviewed image.
       await intake('reserve');
-      saved = await upload(preview ?? photo.bytes);
+      saved = await upload(preview);
     }
     // Discard, expiry or account closure can happen during the model call.
     const { data: recorded, error: recordError } = await server.rpc('record_photo_analysis', {

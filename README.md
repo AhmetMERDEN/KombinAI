@@ -231,9 +231,10 @@ dolapta kalmalıdır. Yeni listeyi onaylayabilir veya **Vazgeç** ile dönebilir
 açın. İlk kullanımda analiz ve saklama açıklaması görünür. **Anladım** seçimi
 cihazda hesap başına tutulur. Önizleme cihazda kalır. **Analiz et** ile
 [Gemini](backend/README.md#fotoğraf-analizi) orijinalden ad, kategori, renk ve tür önerir.
-Sunucu arka planı kaldırır. Gemini, kesimden bir mağaza fotoğrafı üretmeyi
-dener ve sonucu orijinalle karşılaştırır. Üretim veya eşleşme başarısızsa
-gri fondaki kesim gösterilir. Yapay zekâ ayrıntıları değiştirebilir.
+Sunucu arka planı kaldırır ve yerel kesimi gri fonda gösterir.
+Sunucudaki `CATALOG_GENERATION_ENABLED` varsayılan olarak kapalıdır.
+Faz 5 bütçe kontrolü hazır olana kadar `true` değeri verilse bile
+Gemini görsel üretimi ve karşılaştırması çalışmaz. Özellik analizi devam eder.
 Kaydetmeden önce rengi, kesimi, desenleri ve özellikleri kontrol edin. Temizleme başarısız olursa uygulama uyarı gösterir
 ve onayınıza orijinali sunar.
 Sunucuda model anahtarı yoksa analiz tamamlanamaz. **Tekrar dene** aynı

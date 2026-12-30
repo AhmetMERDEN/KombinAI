@@ -306,14 +306,11 @@ EXIF olmadan Gemini'ye ve yerel segmentasyon servisine paralel gönderir.
 Bu sayede maske hatası renk veya tür tahminini etkilemez.
 
 Eski `segment` modu beyaz zemini korur. `catalog` modunda sunucu kesimi 3:4
-açık gri bir zemine ortalar. Etiketleme başarılı olursa
-[Gemini 3.1 Flash Image](https://ai.google.dev/gemini-api/docs/image-generation)
-bu kesimden aynı parçayı düzgün serilmiş hâlde üretmeyi dener. Sunucu PNG
-veya JPEG çıktısını boyut kontrolünden geçirip JPEG olarak yeniden kodlar.
-Gemini 3.5 Flash-Lite orijinal ve aday görselde şekil, renk, ayrıntı ve sunumu
-denetler. Dört sonuç da olumluysa aday kabul edilir. Aksi hâlde veya kota,
-zaman aşımı ya da servis hatasında yerel kesim korunur. Model eşleşmesi
-kesinlik sağlamaz. Kullanıcı kaydetmeden önce görseli kontrol etmelidir.
+açık gri bir zemine ortalar. Sunucuda `CATALOG_GENERATION_ENABLED` tanımsızsa
+veya tam olarak `true` değilse görsel üretimi kapalıdır. Faz 5 bütçe kontrolü
+hazır olana kadar `true` da üretim veya karşılaştırma çağrısı başlatmaz.
+Özellik analizi yine Gemini anahtarı gerektirir. Analiz başarılı olmadan
+yerel kesim veya hazırlanmış kaynak JPEG kaydedilemez.
 
 Başarılı analizde Storage'a yalnızca onaya sunulan JPEG yazılır. Temizlenmişse
 yanıtta aynı baytlar base64 kodlu `preview` olarak yer alır. Temizleme 15 saniyeyi
@@ -338,11 +335,10 @@ Edge işlevi servise sadece özel Docker ağı üzerinden erişir. Bulut kurulum
 için aynı özel ağ erişimini ayrıca sağlamak gerekir.
 
 `npm run test:intake:live` yerel Supabase ve anahtarla çalışan Edge işlevi
-üzerinden üç IMG örneğini işler. En fazla dokuz ücretli Gemini isteği yapabilir.
+üzerinden üç IMG örneğini işler. Varsayılan akışta üç ücretli özellik analizi yapabilir.
 Önizlemeyi, aynı taslağın tekrarını, çift onayı ve kaydedilen JPEG'i doğrular.
 
-Yerel kesime dönüşü test hatası olarak görmek için PowerShell'de
-`$env:REQUIRE_CATALOG_GENERATION='1'` ayarlayın. Üretim kotası gerekir.
+`REQUIRE_CATALOG_GENERATION=1` yerel kesimi hata sayar. Faz 5'e kadar bu seçeneği kapalı tutun.
 Ayrıca her önizlemeyi hem kaynak hem farklı kıyafetle sınamak için
 `$env:VERIFY_CATALOG_PAIRS='1'` ile
 `node --env-file=supabase/functions/.env.local --test tests/intake.live.mjs`
