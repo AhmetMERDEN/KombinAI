@@ -5,8 +5,6 @@ import android.graphics.Color
 import android.view.View
 import android.view.ViewGroup
 import androidx.camera.view.PreviewView
-import com.facebook.react.bridge.ReactContext
-import com.facebook.react.uimanager.UIManagerHelper
 import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
@@ -15,9 +13,7 @@ class StudioFramesModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("StudioFrames")
 
-    AsyncFunction("sample") { tag: Int ->
-      val context = appContext.reactContext as? ReactContext ?: return@AsyncFunction null
-      val view = UIManagerHelper.getUIManagerForReactTag(context, tag)?.resolveView(tag)
+    AsyncFunction("sample") { view: View ->
       val preview = findPreview(view) ?: return@AsyncFunction null
       if (preview.previewStreamState.value != PreviewView.StreamState.STREAMING) return@AsyncFunction null
       val bitmap = preview.bitmap ?: return@AsyncFunction null
