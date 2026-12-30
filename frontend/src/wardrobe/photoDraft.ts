@@ -8,7 +8,8 @@ import type { Session } from '../../auth';
 import { key, url } from '../../supabaseConfig';
 
 export class DraftUnavailable extends Error {}
-export type DraftAnalysis = PhotoAnalysis & { preview?: string };
+export type DraftAnalysis = (Extract<PhotoAnalysis, { status: 'ready' }> & { preview: string })
+  | { status: Exclude<PhotoAnalysis['status'], 'ready'> | 'cleanup_failed'; preview?: never };
 
 export function sendDraft(session: Session, draftId: string, action: 'analyze', uri?: string, mode?: CaptureMode): Promise<DraftAnalysis>;
 export function sendDraft(session: Session, draftId: string, action: 'discard'): Promise<void>;
@@ -56,12 +57,14 @@ export async function sendDraft(session: Session, draftId: string, action: 'anal
       return;
     }
     if (data.status === 'ready' && isAnalysisOutput(data.labels) && data.labels.category !== null) {
-      if (data.preview != null && (typeof data.preview !== 'string' || !data.preview.startsWith('/9j/') ||
-          data.preview.length > 4 * Math.ceil(maxBytes / 3))) throw new Error();
+      if (typeof data.preview !== 'string' || !data.preview.startsWith('/9j/') ||
+          data.preview.length > 4 * Math.ceil(maxBytes / 3) || payload === 'data:image/jpeg;base64,' + data.preview) {
+        return { status: 'cleanup_failed' };
+      }
       return { status: 'ready', labels: data.labels,
-        preview: data.preview ? 'data:image/jpeg;base64,' + data.preview : undefined };
+        preview: 'data:image/jpeg;base64,' + data.preview };
     }
-    if (['needs_retake', 'invalid_category', 'rate_limited', 'retryable'].includes(data.status)) {
+    if (['cleanup_failed', 'needs_retake', 'invalid_category', 'rate_limited', 'retryable'].includes(data.status)) {
       return { status: data.status };
     }
     throw new Error();

@@ -18,7 +18,7 @@ class FramingTests(unittest.TestCase):
         self.mask = Image.new("L", self.image.size)
         self.draw = ImageDraw.Draw(self.mask)
 
-    def test_bad_masks_request_prepared_source(self):
+    def test_bad_masks_are_rejected(self):
         for mask in (self.mask, Image.new("L", (320, 320), 255),
                      Image.new("L", (320, 320), 100), Image.new("L", (20, 20))):
             self.assertIsNone(frame(self.image, mask))
@@ -50,7 +50,7 @@ class FramingTests(unittest.TestCase):
                 self.assertEqual((result.format, result.size), ("JPEG", (900, 1200)))
                 self.assertTrue(dark_pixels(result)[490, 370])
 
-    def test_clipped_sleeve_returns_source(self):
+    def test_clipped_sleeve_still_gets_a_cutout(self):
         with patch.dict("sys.modules", onnxruntime=Mock()):
             import server
         source = BytesIO()
@@ -59,8 +59,12 @@ class FramingTests(unittest.TestCase):
         mask[60:260, 90:230] = 1
         mask[60:110, :] = 1
         with patch.object(server, "predict", return_value=mask):
-            self.assertEqual(server.studio(source.getvalue(), "top", "flat"),
-                             (source.getvalue(), "incomplete"))
+            result, status = server.studio(source.getvalue(), "top", "flat")
+            self.assertEqual(status, "ok")
+            with Image.open(BytesIO(result)) as photo:
+                self.assertEqual(photo.size, (900, 1200))
+                self.assertGreater(min(photo.getpixel((0, 0))), 200)
+                self.assertTrue(dark_pixels(photo)[600, 450])
 
     def test_studio_reports_risk_before_framing(self):
         with patch.dict("sys.modules", onnxruntime=Mock()):
@@ -75,9 +79,10 @@ class FramingTests(unittest.TestCase):
                     ImageDraw.Draw(image).line((x+i, 60, x+i, 260), (level,) * 3)
             self.assertEqual(server.studio(b"source", "top", "flat")[1], "wrinkles")
             self.draw.rectangle((0, 130, 319, 155), 0)
-            self.assertEqual(server.studio(b"source", "top", "hanger"), (b"source", "incomplete"))
+            self.assertEqual(server.studio(b"source", "top", "hanger"), (server._render(image, self.mask, True), "ok"))
             self.draw.rectangle((0, 0, 319, 319), 0)
-            self.assertEqual(server.studio(b"source", "top", "unknown"), (b"source", "uncertain"))
+            with self.assertRaises(ValueError):
+                server.studio(b"source", "top", "unknown")
 
     def test_edge_touching_item_keeps_size_center_and_shadow(self):
         self.draw.rectangle((0, 40, 99, 239), 255)

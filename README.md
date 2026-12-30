@@ -277,8 +277,9 @@ Sunucu arka planı kaldırır ve yerel kesimi gri fonda gösterir.
 Sunucudaki `CATALOG_GENERATION_ENABLED` varsayılan olarak kapalıdır.
 Faz 5 bütçe kontrolü hazır olana kadar `true` değeri verilse bile
 Gemini görsel üretimi ve karşılaştırması çalışmaz. Özellik analizi devam eder.
-Kaydetmeden önce rengi, kesimi, desenleri ve özellikleri kontrol edin. Temizleme başarısız olursa uygulama uyarı gösterir
-ve onayınıza orijinali sunar.
+Kaydetmeden önce rengi, kesimi, desenleri ve özellikleri kontrol edin.
+Temizleme başarısız olursa orijinal fotoğraf kaydedilmez. **Tekrar dene** ile
+yeniden analiz edin veya farklı bir fotoğraf seçin.
 Sunucuda model anahtarı yoksa analiz tamamlanamaz. **Tekrar dene** aynı
 taslağı kullanır. **Vazgeç**, Android geri tuşu veya yeni bir seçim
 taslağı bırakma isteği gönderir. Çevrimdışıyken sunucudaki taslağın erişimi

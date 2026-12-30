@@ -25,10 +25,9 @@ export function generationEnabled(value: string | undefined): boolean {
   return value === 'true';
 }
 
-export async function catalogPreview(prepared: Uint8Array, cutout: Uint8Array | null,
+export async function catalogPreview(cutout: Uint8Array,
   policy: { value: string | undefined; budgetReserved: boolean },
   generate: (cutout: Uint8Array) => Promise<Uint8Array>): Promise<Uint8Array> {
-  if (!cutout) return prepared;
   if (!generationEnabled(policy.value) || !policy.budgetReserved) return cutout;
   return generate(cutout);
 }
