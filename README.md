@@ -259,12 +259,26 @@ Küçük fotoğraflar büyütülmez. Uygulama GPS dahil EXIF bilgilerini kaldır
 Yönü sınamak için [yapay GPS verili örneği](frontend/src/wardrobe/__tests__/fixtures/gps.jpg)
 galeriden seçin. Önizleme dikey olmalı, kırmızı alan üstte ve mavi alan altta görünmelidir.
 
-Android'de [Expo ImagePicker](https://docs.expo.dev/versions/v58.0.0/sdk/imagepicker/)
-akışını doğrulamak için **Fotoğraf çek** ile kamera iznini reddedin.
+**Fotoğraf çek**, Android ve iOS'ta [Expo Camera](https://docs.expo.dev/versions/v58.0.0/sdk/camera/)
+ile [uygulama içi kamerayı](frontend/screenshots/issue-111-camera.png) açar.
+SDK 58 için Expo Go kamerayı içerir. Özel derleme gerekmez.
+Kendi uygulama derlemenizi kullanıyorsanız yeni modül ve izin yapılandırması için yeniden derleyin.
+Mikrofon izni istenmez. Canlı kareler cihazda kalır. **Çek** ile alınan fotoğraf
+işlendikten sonra geçici çekim dosyası silinir. Yükleme ancak **Analiz et** ile başlar.
+Kamera modülü yoksa, açılış 10 saniyeyi aşarsa veya çekim başarısız olursa
+[Expo ImagePicker](https://docs.expo.dev/versions/v58.0.0/sdk/imagepicker/) sistem kamerasını açmayı dener.
+Sistem kamerasını doğrudan kullanmak için `frontend/.env.local` içinde
+`EXPO_PUBLIC_STUDIO_CAMERA=false` ayarlayıp uygulamayı yeniden yükleyin.
+
+Android ve iOS'ta **Fotoğraf çek** ile kamera iznini reddedin.
+**Ayarları aç** ile izin verip geri dönün. Kamera açılmalı.
+**Vazgeç** ile çekimi iptal edin. Uygulamayı arka plana aldığınızda veya oturum değiştiğinde kamera kapanmalı.
 **Galeriden seç** ile tek fotoğraf seçip önizlemeyi kontrol edin.
 Kamera izni verildiğinde **Yeniden çek** ile yeni bir fotoğraf çekin.
 Yeni çekimi iptal ederseniz önceki önizleme kalır. **Vazgeç** veya Android
 geri tuşu önizlemeyi kapatır. Dolaptaki parçalar ve etkin filtre değişmemelidir.
+
+Kamera testlerini depo kökünden `npm --prefix frontend test -- camera.test.tsx` ile çalıştırın.
 
 [Android'de ilk kullanım](frontend/screenshots/issue-8-intake.png) ·
 [Emülatör kamerası ile önizleme](frontend/screenshots/issue-8-preview.png)

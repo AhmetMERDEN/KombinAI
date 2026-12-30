@@ -12,6 +12,9 @@ import { preparePhoto } from '../preparePhoto';
 import { WardrobeScreen } from '../WardrobeScreen';
 import { getWardrobe, updateGarment } from '../wardrobeRepository';
 
+// Exercise the system picker path without the native studio module.
+jest.mock('expo-camera', () => { throw new Error('ExpoCamera unavailable'); });
+
 jest.mock('expo-image-picker', () => ({
   getPendingResultAsync: jest.fn(),
   getCameraPermissionsAsync: jest.fn(),
@@ -350,11 +353,12 @@ test('açılışta yalnızca yarım kalan Expo kopyalarını temizler', async ()
     new File(first.replace('ImagePicker', folder)), new File('other.jpg'),
   ]);
   await clearInterruptedPhotos();
-  expect(mockDelete.mock.calls.flat()).toEqual([first.replace('ImagePicker', 'ImageManipulator'), first]);
+  const capture = first.replace('ImagePicker', 'Camera');
+  expect(mockDelete.mock.calls.flat()).toEqual([first.replace('ImagePicker', 'ImageManipulator'), first, capture]);
   mockDelete.mockClear();
   await storage.setItemAsync('kombinai.pendingPhoto.v1', 'pending');
   await clearInterruptedPhotos();
-  expect(mockDelete.mock.calls.flat()).toEqual([first.replace('ImagePicker', 'ImageManipulator')]);
+  expect(mockDelete.mock.calls.flat()).toEqual([first.replace('ImagePicker', 'ImageManipulator'), capture]);
 });
 
 async function open(userId = 'a') {

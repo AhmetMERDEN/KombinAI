@@ -11,6 +11,15 @@
     "backgroundColor": "#FDF8F7",
     "plugins": [
       [
+        "expo-camera",
+        {
+          "cameraPermission": "KombinAI, kıyafetinin fotoğrafını çekmek için kamerayı kullanır.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false,
+          "barcodeScannerEnabled": false
+        }
+      ],
+      [
         "expo-image-picker",
         {
           "cameraPermission": "KombinAI, kıyafetinin fotoğrafını çekmek için kamerayı kullanır.",
