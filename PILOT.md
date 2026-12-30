@@ -119,7 +119,9 @@ Sentetik çizimler gerçek kumaş ve kamera koşullarını temsil etmez.
 - Android referansı kurulu `Pixel_8` emülatörü, Android 16 (API 36),
   Google Play x86_64, 4 sanal çekirdek, 2048 MB RAM, 1080 × 2400.
   İki yerel profil aynı donanıma sahip. Karşılaştırmalarda `Pixel_8` kullan.
-- Fiziksel Android ve iOS cihazı bağlı değildi. iOS referansı henüz yok.
-  Fiziksel pilot öncesinde her platformun erişilebilir en düşük performanslı
-  cihazını ve işletim sistemi sürümünü kaydet. Emülatör sonuçları fiziksel
-  cihaz kabulü için yeterli değildir.
+- Fiziksel Android pilotunda erişilebilir en düşük performanslı cihazın modelini
+  ve Android sürümünü kaydet. Emülatör sonuçları fiziksel cihaz kabulü için yeterli değildir.
+- iOS cihazı veya simülatörü bulunmadığı için iOS doğrulaması son pilot aşamasına
+  ([Faz 6 · #121](https://github.com/AhmetMERDEN/KombinAI/issues/121)) ertelendi.
+  Önceki fazlar Android emülatörüyle ilerler. Son aşamada erişilebilir en düşük
+  performanslı iPhone modelini ve iOS sürümünü kaydedip pilot kontrollerini çalıştır.
