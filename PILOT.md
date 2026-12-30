@@ -82,3 +82,44 @@ Sonraki bağımsız katılımcıya aynı listeler ters sırada sunulmalı.
 4. Aynı listeler de oylanabilir. Eksik listeyi, görüntüleme hatasını ve yarım oturumu oy
    sayma. Her birini ayrı sayıp nedenini yaz. Örneklem büyüklüğünü, sıra dengesizliğini
    ve temsil edilmeyen kullanım koşullarını belirt.
+
+## #106 · Fotoğraf Stüdyosu karşılaştırma kümesi · 30 Aralık 2026
+
+[Üretici](backend/segmenter/dataset.py) aynı ürün kodlarıyla 100 sentetik JPEG ve
+`manifest.json` oluşturur. Özel fotoğraf okumaz. Python 3.12 ve Pillow 12.2.0 ile
+depo kökünden çalıştır. Çıktı için henüz var olmayan bir dizin seç.
+
+```sh
+python -m pip install Pillow==12.2.0
+python -m unittest discover -s backend/segmenter -p "test_dataset.py"
+python backend/segmenter/dataset.py ../kombinai-pilot-106
+```
+
+Her satırın `product_id` değeri dosya adının uzantısız halidir. Aynı kodu yeniden
+kullanma. #107 ölçümleri boyunca aynı çıktıları ve küme ayrımını koru.
+
+| Kategori (`category`) | Düz zemin (`flat_lay`) | Askı (`hanger`) |
+| --- | --- | --- |
+| Üst (`top`) | SYN-001–010 | SYN-011–020 |
+| Alt (`bottom`) | SYN-021–030 | SYN-031–040 |
+| Tek parça (`one_piece`) | SYN-041–050 | SYN-051–060 |
+| Dış giyim (`outerwear`) | SYN-061–070 | SYN-071–080 |
+
+Her kategori ve çekim modu (`mode`) için ilk beş ürün geliştirmeye
+(`split=development`), sonraki beş değerlendirmeye (`evaluation`) ayrılır.
+Her beşlide iki düzgün (`defect=none`) ve üç eğik (`tilt`) çekim vardır.
+SYN-081–100 ayrı zor örneklerdir (`hard`). Kadrajdan taşan ürün (`incomplete`),
+desen (`pattern`), kalın askı (`hanger`) ve asimetrik kesim (`asymmetry`) için
+dörder, ayakkabı (`footwear`) ve aksesuar (`accessory`) için ikişer örnek bulunur.
+Sentetik çizimler gerçek kumaş ve kamera koşullarını temsil etmez.
+
+### Referans donanım
+
+- Yerel işlem CPU’su Intel Core i5-11400H @ 2.70 GHz.
+- Android referansı kurulu `Pixel_8` emülatörü, Android 16 (API 36),
+  Google Play x86_64, 4 sanal çekirdek, 2048 MB RAM, 1080 × 2400.
+  İki yerel profil aynı donanıma sahip. Karşılaştırmalarda `Pixel_8` kullan.
+- Fiziksel Android ve iOS cihazı bağlı değildi. iOS referansı henüz yok.
+  Fiziksel pilot öncesinde her platformun erişilebilir en düşük performanslı
+  cihazını ve işletim sistemi sürümünü kaydet. Emülatör sonuçları fiziksel
+  cihaz kabulü için yeterli değildir.
