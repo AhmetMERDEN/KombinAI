@@ -59,7 +59,7 @@ test('mod ve sensör değişse de kategori korunur, veri kesilince manuel çekim
   expect(screen.getByText('Kıyafetin tamamını çerçeveye alın')).toBeTruthy();
   expect(screen.getByText('Üst')).toBeTruthy();
   await press('Çek');
-  expect(onCapture).toHaveBeenCalledWith('file:///camera.jpg');
+  expect(onCapture).toHaveBeenCalledWith('file:///camera.jpg', 'hanger');
   await view.unmount();
   expect(remove).toHaveBeenCalledTimes(1);
 });
@@ -73,5 +73,5 @@ test('sensör yokken hizalama iddiası olmadan ham fotoğrafı döndürür', asy
   expect(screen.getByText('Kıyafetin tamamını çerçeveye alın')).toBeTruthy();
   await press('Çek');
   expect(mockCapture).toHaveBeenCalledWith({ exif: false });
-  expect(onCapture).toHaveBeenCalledWith('file:///camera.jpg');
+  expect(onCapture).toHaveBeenCalledWith('file:///camera.jpg', 'hanger');
 });

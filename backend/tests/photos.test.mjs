@@ -16,6 +16,9 @@ test('otomatik temizleme için kaynak ve Gemini onayı gerekir, kota dolunca fot
   headers['X-Photo-Cleanup'] = 'catalog';
   assert.equal((await fetch(endpoint, { method: 'POST', headers, body: jpeg })).status, 403);
   headers['X-Photo-Analysis'] = 'gemini';
+  assert.equal((await fetch(endpoint, {
+    method: 'POST', headers: { ...headers, 'X-Studio-Mode': 'side' }, body: jpeg,
+  })).status, 400);
   assert.equal((await fetch(endpoint, { method: 'POST', headers })).status, 400);
   await api('/rest/v1/photo_analysis_limits', server, 'POST', {
     account_id: owner.id, attempts: Array(20).fill(new Date().toISOString()),

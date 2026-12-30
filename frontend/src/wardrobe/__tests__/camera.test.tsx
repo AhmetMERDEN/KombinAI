@@ -61,6 +61,18 @@ test('hazır olunca yalnızca çekilen kareyi işler, geçici dosyayı siler, y�
   expect(sendDraft).not.toHaveBeenCalled();
 });
 
+test('analize rehber kategorisi olmadan çekim modunu gönderir', async () => {
+  await press('Yeniden çek');
+  await fireEvent(screen.getByTestId('camera'), 'cameraReady');
+  await press('Askı');
+  await press('Kategori seç');
+  await press('Üst');
+  await press('Çek');
+  await press('Analiz et');
+  expect(sendDraft).toHaveBeenCalledWith(expect.anything(), expect.any(String), 'analyze',
+    'data:image/jpeg;base64,Ag==', 'hanger');
+});
+
 test('açılış hatasında sistem kamerasına geçer, iptalde önizleme kalır', async () => {
   await press('Yeniden çek');
   await fireEvent(screen.getByTestId('camera'), 'mountError');

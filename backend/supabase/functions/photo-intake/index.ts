@@ -5,8 +5,8 @@ import { catalogPhoto, catalogPreview } from '../_shared/catalog.ts';
 import { modelTimeoutMs } from '../_shared/modelTimeout.ts';
 import { analyzePhoto } from '../_shared/model.ts';
 import { authenticate, readBody, readJson, reject } from '../_shared/request.ts';
+import { limit, parseMode, processImage } from '../_shared/studio.ts';
 
-const limit = 5 * 1024 * 1024;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 async function readCorrections(request: Request) {
@@ -41,19 +41,13 @@ async function hash(bytes: Uint8Array) {
   return btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))));
 }
 
-async function processImage(source: Uint8Array, signal: AbortSignal, action: 'segment' | 'flat-lay' | 'catalog') {
+async function validatedImage(...args: Parameters<typeof processImage>) {
+  const result = await processImage(...args);
+  if (!result || result.status === 'incomplete' || result.status === 'uncertain') return null;
   try {
-    const response = await fetch(`http://kombinai-segmenter:8080/${action}`, {
-      method: 'POST', body: source, headers: { 'Content-Type': action === 'catalog' ? 'application/octet-stream' : 'image/jpeg' },
-      redirect: 'error', signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),
-    });
-    const size = Number(response.headers.get('content-length'));
-    if (!response.ok || response.headers.get('content-type') !== 'image/jpeg' ||
-        !(size > 0 && size <= limit)) return null;
-    const bytes = new Uint8Array(await response.arrayBuffer());
-    return bytes.length === size ? decodePhoto(bytes).bytes : null;
+    decodePhoto(result.bytes);
+    return result;
   } catch {
-    // The user can still review and confirm the original when segmentation is unavailable.
     return null;
   }
 }
@@ -90,6 +84,12 @@ Deno.serve(async request => {
     if (action !== 'analyze' && action !== 'discard' && action !== 'crop') return reject(400);
     if (action === 'crop' && (request.headers.has('X-Photo-Analysis') ||
         request.headers.has('X-Photo-Cleanup'))) return reject(403);
+    let captureMode;
+    try {
+      captureMode = parseMode(action === 'analyze' ? request.headers.get('X-Studio-Mode') : null);
+    } catch {
+      return reject(400);
+    }
     const mode = request.headers.get('X-Photo-Cleanup');
     const cleanup = action === 'analyze' && (mode === 'segment' || mode === 'catalog');
     if (cleanup && request.headers.get('X-Photo-Analysis') !== 'gemini') return reject(403);
@@ -180,19 +180,19 @@ Deno.serve(async request => {
     const source = jpeg.encode(photo.pixels, 85).data;
     const signal = AbortSignal.any([request.signal, AbortSignal.timeout(modelTimeoutMs)]);
     const key = Deno.env.get('GEMINI_API_KEY');
-    const [result, cleaned] = await Promise.all([
-      analyzePhoto(source, key),
-      cleanup && !draft.uploaded ? processImage(source, signal, mode === 'catalog' ? 'flat-lay' : 'segment') : null,
-    ]);
+    const result = await analyzePhoto(source, key, fetch, signal);
     let saved;
     if (cleanup && !draft.uploaded) {
       if (result.status !== 'ready') return await analysisResponse(result);
-      const preview = mode === 'catalog'
+      const local = await validatedImage(source, signal, mode === 'catalog' ? 'flat-lay' : 'segment',
+        { category: result.labels.category, mode: captureMode });
+      const cleaned = local?.bytes ?? null;
+      const preview = mode === 'catalog' && local?.status === 'wrinkles'
         ? await catalogPreview(photo.bytes, cleaned, {
           value: Deno.env.get('CATALOG_GENERATION_ENABLED'),
           budgetReserved: false, // Phase 5 will reserve a generation slot for this draft.
         }, cutout => catalogPhoto(source, cutout, key, signal,
-          (bytes, deadline) => processImage(bytes, deadline, 'catalog')))
+          async (bytes, deadline) => (await validatedImage(bytes, deadline, 'catalog'))?.bytes ?? null))
         : cleaned ?? photo.bytes;
       // Bind retries to the original digest, but store only the reviewed image.
       await intake('reserve');

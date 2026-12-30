@@ -33,6 +33,7 @@ for (const [file, category] of [
     const analyze = async () => {
       const response = await fetch(endpoint + 'analyze', {
         method: 'POST', body, headers: { ...owner.headers, 'Content-Type': 'image/jpeg',
+          ...(file === 'IMG_20261223_134203_144.jpg' && { 'X-Studio-Mode': 'flat' }),
           'X-Photo-Analysis': 'gemini', 'X-Photo-Cleanup': 'catalog' },
       });
       assert.equal(response.status, 200);
@@ -45,29 +46,36 @@ for (const [file, category] of [
     assert.equal(result.status, 'ready');
     assert.equal(result.labels.category, category);
     t.diagnostic(result.labels.name);
-    assert.ok(result.preview, 'Temizlenmiş önizleme eksik');
-    const preview = Buffer.from(result.preview, 'base64');
-    const { data, width, height } = jpeg.decode(preview);
-    const fallback = width === 900 && height === 1200;
-    t.diagnostic(fallback ? 'Yerel kesim kullanıldı' : 'Gemini ürün görseli kullanıldı');
-    if (process.env.REQUIRE_CATALOG_GENERATION === '1') assert.ok(!fallback, 'Üretim doğrulanamadı');
-    assert.ok(Math.abs(width / height - 0.75) <= 0.025, 'Mağaza kadrajı eksik');
-    for (const p of [0, width - 1, width * (height - 1), width * height - 1]) {
-      assert.ok(data.subarray(p * 4, p * 4 + 3).every(value => value >= 190 && value < 252));
-    }
-    assert.ok(data.some(value => value < 150));
-    if (process.env.VERIFY_CATALOG_PAIRS === '1') {
-      const key = process.env.GEMINI_API_KEY;
-      assert.ok(key?.trim(), 'GEMINI_API_KEY eksik');
-      const different = preparedPhoto(category === 'top' ? 'IMG_20261223_134303_507.jpg' : 'IMG_20261223_134244_027.jpg');
-      const signal = AbortSignal.timeout(60000);
-      const review = await compareGarment(body, preview, key, signal);
-      assert.ok(review, 'Gemini kaynak karşılaştırması yanıt vermedi');
-      assert.equal(review.sameItem, true, 'Kaynak ile önizleme eşleşmedi');
-      if (!fallback) assert.equal(review.presentation, true);
-      const mismatch = await compareGarment(different, preview, key, signal);
-      assert.ok(mismatch, 'Gemini farklı kıyafet karşılaştırması yanıt vermedi');
-      assert.equal(mismatch.sameItem, false, 'Farklı kıyafet kabul edildi');
+    // Both sleeves reach the side edges in the first fixture.
+    const clipped = file === 'IMG_20261223_134203_144.jpg';
+    let preview = body;
+    if (clipped) {
+      assert.equal(result.preview, undefined);
+    } else {
+      assert.ok(result.preview, 'Temizlenmiş önizleme eksik');
+      preview = Buffer.from(result.preview, 'base64');
+      const { data, width, height } = jpeg.decode(preview);
+      const fallback = width === 900 && height === 1200;
+      t.diagnostic(fallback ? 'Yerel kesim kullanıldı' : 'Gemini ürün görseli kullanıldı');
+      if (process.env.REQUIRE_CATALOG_GENERATION === '1') assert.ok(!fallback, 'Üretim doğrulanamadı');
+      assert.ok(Math.abs(width / height - 0.75) <= 0.025, 'Mağaza kadrajı eksik');
+      for (const p of [0, width - 1, width * (height - 1), width * height - 1]) {
+        assert.ok(data.subarray(p * 4, p * 4 + 3).every(value => value >= 190 && value < 252));
+      }
+      assert.ok(data.some(value => value < 150));
+      if (process.env.VERIFY_CATALOG_PAIRS === '1') {
+        const key = process.env.GEMINI_API_KEY;
+        assert.ok(key?.trim(), 'GEMINI_API_KEY eksik');
+        const different = preparedPhoto(category === 'top' ? 'IMG_20261223_134303_507.jpg' : 'IMG_20261223_134244_027.jpg');
+        const signal = AbortSignal.timeout(60000);
+        const review = await compareGarment(body, preview, key, signal);
+        assert.ok(review, 'Gemini kaynak karşılaştırması yanıt vermedi');
+        assert.equal(review.sameItem, true, 'Kaynak ile önizleme eşleşmedi');
+        if (!fallback) assert.equal(review.presentation, true);
+        const mismatch = await compareGarment(different, preview, key, signal);
+        assert.ok(mismatch, 'Gemini farklı kıyafet karşılaştırması yanıt vermedi');
+        assert.equal(mismatch.sameItem, false, 'Farklı kıyafet kabul edildi');
+      }
     }
     assert.ok((await analyze()).preview === result.preview);
     const confirm = async () => {

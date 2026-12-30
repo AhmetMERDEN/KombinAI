@@ -34,7 +34,7 @@ def predict(image):
     return mask
 
 
-def segment(body, framed=False):
+def _mask(body, framed):
     with Image.open(BytesIO(body), formats=["JPEG"]) as source:
         if max(source.size) > 1600:
             raise ValueError()
@@ -69,6 +69,51 @@ def segment(body, framed=False):
         # Close small gaps inside patterned fabric before restoring the original size.
         alpha = alpha.filter(ImageFilter.MaxFilter(9)).filter(ImageFilter.MinFilter(9))
     alpha = alpha.resize(image.size, Image.Resampling.LANCZOS)
+    return image, alpha
+
+
+def segment(body, framed=False):
+    return _render(*_mask(body, framed), framed)
+
+
+def _has_folds(image, alpha):
+    # Look for broad, smooth troughs inside the fabric, away from hard print edges.
+    gray = image.convert("L")
+    gray.thumbnail((320, 320))
+    interior = np.asarray(alpha.resize(gray.size).filter(ImageFilter.MinFilter(17))) >= 245
+    if not interior.any():
+        return False
+    contrast = (np.asarray(gray.filter(ImageFilter.MaxFilter(3))) -
+                np.asarray(gray.filter(ImageFilter.MinFilter(3))))
+    depth = np.asarray(gray.filter(ImageFilter.GaussianBlur(6)), dtype=np.int16) - np.asarray(gray)
+    return np.mean((depth[interior] > 14) & (contrast[interior] <= 12)) > 0.05
+
+
+def studio(body, category, mode):
+    if category not in ("top", "bottom", "one_piece", "outerwear", "footwear", "accessory"):
+        raise ValueError()
+    if mode not in ("flat", "hanger", "unknown"):
+        raise ValueError()
+    image, alpha = _mask(body, True)
+    foreground = np.asarray(alpha) >= 128
+    # Ignore isolated edge noise. A continuous run suggests clipped fabric.
+    for edge in (foreground[0], foreground[-1], foreground[:, 0], foreground[:, -1]):
+        length = max(3, len(edge) // 50)
+        if len(edge) >= length and np.convolve(edge, np.ones(length), "valid").max() == length:
+            return body, "incomplete"
+    # A wide horizontal gap through a single garment can indicate occlusion.
+    if category in ("top", "bottom", "one_piece", "outerwear"):
+        rows = np.flatnonzero(foreground.mean(axis=1) > 0.1)
+        if len(rows) and np.any(np.diff(rows) > max(3, image.height // 20)):
+            return body, "incomplete"
+    try:
+        result = _render(image, alpha, True)
+    except ValueError:
+        return body, "uncertain"
+    return result, "wrinkles" if _has_folds(image, alpha) else "ok"
+
+
+def _render(image, alpha, framed):
     output = BytesIO()
     if framed:
         if RELIGHT_ENABLED:
@@ -102,13 +147,19 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         try:
+            status = "ok"
             length = int(self.headers.get("Content-Length", "0"))
             if not 0 < length <= limit:
                 raise ValueError()
             if self.path == "/catalog" and self.headers.get("Content-Type") == "application/octet-stream":
                 result = catalog(self.rfile.read(length))
             elif self.path in ("/segment", "/flat-lay") and self.headers.get("Content-Type") == "image/jpeg":
-                result = segment(self.rfile.read(length), framed=self.path == "/flat-lay")
+                body = self.rfile.read(length)
+                if self.path == "/flat-lay":
+                    result, status = studio(body, self.headers.get("X-Studio-Category"),
+                                            self.headers.get("X-Studio-Mode", "unknown"))
+                else:
+                    result = segment(body)
             else:
                 raise ValueError()
         except (ValueError, OSError, Image.DecompressionBombError):
@@ -116,6 +167,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         self.send_response(200)
         self.send_header("Content-Type", "image/jpeg")
+        self.send_header("X-Studio-Result", status)
         self.send_header("Content-Length", str(len(result)))
         self.send_header("Cache-Control", "no-store")
         self.end_headers()

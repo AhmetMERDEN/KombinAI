@@ -254,7 +254,7 @@ test('düzeltmeleri korur, yanıt kaybolunca aynı taslağı fotoğrafsız yenid
   await press('Mavi');
   send.mockRejectedValueOnce(new Error()).mockRejectedValueOnce(new Error());
   await press('Dolaba kaydet');
-  expect(screen.getByRole('alert')).toHaveTextContent(/kaydedilemedi/i);
+  expect(screen.getByText(/kaydedilemedi/i)).toHaveProp('accessibilityRole', 'alert');
   await press('Dolaba kaydet');
   for (const [url, init] of send.mock.calls.slice(1)) {
     expect(url).toBe(endpoint);
@@ -313,7 +313,9 @@ test.each(['android', 'ios'] as const)('%s tek analizle temizlenmiş fotoğrafı
 test('originalOnError temizleme başarısız olursa orijinali açıkça gösterir ve bir kez kaydeder', async () => {
   const { send, draftId } = await analyzeSweater();
   expect(screen.getByLabelText(preview)).toHaveProp('source', { uri: firstPreview });
-  expect(screen.getByText(/arka plan temizlenemedi/i)).toBeOnTheScreen();
+  expect(send.mock.calls[0][1]?.headers).not.toHaveProperty('X-Studio-Mode');
+  expect(screen.getByRole('alert')).toHaveTextContent(/eksik/i);
+  expect(screen.getByRole('button', { name: 'Yeniden çek' })).toBeEnabled();
   send.mockResolvedValueOnce({ ok: true, json: async () => ({
     draftId, status: 'confirmed', garment: { id: '1' },
   }) } as Response);

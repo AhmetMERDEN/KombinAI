@@ -77,7 +77,7 @@ function CaptureGuide({ mode, category }: { mode: CaptureMode; category: Categor
 }
 
 type Props = {
-  onCapture: (uri: string) => void;
+  onCapture: (uri: string, mode: CaptureMode) => void;
   onCancel: () => void;
   onUnavailable?: () => void;
 };
@@ -132,7 +132,7 @@ export function StudioCamera({ onCapture, onCancel, onUnavailable = onCancel }: 
       const photo = await camera.current.takePictureAsync({ exif: false });
       if (!photo?.uri) return finish(onUnavailable);
       if (!active.current) return releaseCapture(photo.uri);
-      finish(() => onCapture(photo.uri));
+      finish(() => onCapture(photo.uri, mode));
     } catch {
       finish(onUnavailable);
     }
