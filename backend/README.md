@@ -308,21 +308,20 @@ JPEG'i gerektirir. Stüdyo kamerası isteğe bağlı `X-Studio-Mode` başlığı
 Sunucu oturum ve kota kontrolünden sonra EXIF içermeyen JPEG'i Gemini'ye
 gönderir. Analiz hazırsa aynı JPEG'i tek seferde yerel servise iletir.
 `X-Studio-Category` değerini analiz belirler. Kamera kategorisi telefonda kalır.
-İç JPEG yanıtının `X-Studio-Result` başlığı `ok`, `wrinkles`, `incomplete`
-veya `uncertain` olabilir. Son iki durumda veya geçersiz yanıtta kaynak korunur.
+Kadraj kenarına değen veya kısmen örtülü kıyafetlerde geçerli maske ile
+görünen kısım temizlenir ve ortalanır. Bu durumda parça hizalama uygulanmaz.
 Analiz ve yerel işleme toplam 120 saniyeyi paylaşır.
 
 Eski `segment` modu beyaz zemini korur. `catalog` modunda sunucu kesimi 3:4
 açık gri bir zemine ortalar. Sunucuda `CATALOG_GENERATION_ENABLED` tanımsızsa
 veya tam olarak `true` değilse görsel üretimi kapalıdır. Faz 5 bütçe kontrolü
 hazır olana kadar `true` da üretim veya karşılaştırma çağrısı başlatmaz.
-Özellik analizi yine Gemini anahtarı gerektirir. Analiz başarılı olmadan
-yerel kesim veya hazırlanmış kaynak JPEG kaydedilemez.
+Özellik analizi yine Gemini anahtarı gerektirir.
 
-Başarılı analizde Storage'a yalnızca onaya sunulan JPEG yazılır. Temizlenmişse
-yanıtta aynı baytlar base64 kodlu `preview` olarak yer alır. Temizleme 15 saniyeyi
-aşarsa, servis yoksa veya maske reddedilirse orijinal saklanır ve `preview`
-gelmez. İstemci onaydan önce kullanıcıyı uyarır. Taslak özeti ilk yüklemenin
+Başarılı analizde Storage'a yalnızca onaya sunulan JPEG yazılır. Yanıtta aynı
+baytlar base64 kodlu `preview` olarak yer alır. Temizleme 15 saniyeyi aşarsa,
+servis yoksa veya maske reddedilirse sunucu `cleanup_failed` döndürür ve
+orijinali kaydetmez. Önizleme yüklenmeden kayıt yapılamaz. Taslak özeti ilk yüklemenin
 baytlarına bağlıdır. Hazır taslak yeniden istendiğinde sunucu kayıtlı görüntüyü
 döndürür. Yeni bir model çağrısı veya ikinci bir dosya oluşturmaz.
 

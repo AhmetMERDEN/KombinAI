@@ -14,15 +14,11 @@ test('yalnızca açık true üretim talep eder, bütçe ayrılmadan üretim baş
   const generate = t.mock.fn(async () => product);
   for (const value of [undefined, '', 'false', '1', 'invalid']) {
     assert.equal(generationEnabled(value), false);
-    assert.equal(await catalogPreview(source, cutout, { value, budgetReserved: true }, generate), cutout);
+    assert.equal(await catalogPreview(cutout, { value, budgetReserved: true }, generate), cutout);
   }
   assert.equal(generationEnabled('true'), true);
-  assert.equal(await catalogPreview(source, cutout, { value: 'true', budgetReserved: false }, generate), cutout);
+  assert.equal(await catalogPreview(cutout, { value: 'true', budgetReserved: false }, generate), cutout);
   assert.equal(generate.mock.callCount(), 0);
-});
-
-test('kesim yoksa hazırlanmış kaynak JPEG korunur', async () => {
-  assert.equal(await catalogPreview(source, null, { value: 'true', budgetReserved: true }, assert.fail), source);
 });
 
 test('anahtar yoksa analiz tekrar denenebilir, model çağrılmaz', async t => {
@@ -35,7 +31,7 @@ test('üretim kapalıyken yalnız kaynak analiz edilir ve yerel kesim seçilir',
   const labels = { name: 'Mavi gömlek', category: 'top', color: 'blue', subtype: 'shirt' };
   const fetcher = t.mock.fn(async () => answer({ text: JSON.stringify(labels) }));
   assert.deepEqual(await analyzePhoto(source, 'key', fetcher), { status: 'ready', labels });
-  const preview = await catalogPreview(source, cutout, { value: 'false', budgetReserved: false },
+  const preview = await catalogPreview(cutout, { value: 'false', budgetReserved: false },
     bytes => catalogPhoto(source, bytes, 'key', new AbortController().signal, async b => b, fetcher));
   assert.equal(preview, cutout);
   assert.equal(fetcher.mock.callCount(), 1);

@@ -99,30 +99,33 @@ def studio(body, category, mode):
         raise ValueError()
     image, alpha = _mask(body, True)
     points, alpha, status = locate(image, alpha, category, mode)
-    if status == "incomplete":
-        return body, status
+    # Clipping and occlusion make reshaping unsafe, but the mask can still
+    # isolate and center the visible fabric without inventing missing details.
+    if status == "incomplete" or _is_clipped(alpha, category):
+        return _render(image, alpha, True), "ok"
+    candidate, mask = align(image, alpha, points) if GEOMETRY_ENABLED else (image, alpha)
+    try:
+        result = _render(candidate, mask, True)
+    except ValueError:
+        if candidate is image:
+            raise
+        result = _render(image, alpha, True)
+    return result, "wrinkles" if _has_folds(image, alpha) else "ok"
+
+
+def _is_clipped(alpha, category):
     foreground = np.asarray(alpha) >= 128
     # Ignore isolated edge noise. A continuous run suggests clipped fabric.
     for edge in (foreground[0], foreground[-1], foreground[:, 0], foreground[:, -1]):
         length = max(3, len(edge) // 50)
         if len(edge) >= length and np.convolve(edge, np.ones(length), "valid").max() == length:
-            return body, "incomplete"
+            return True
     # A wide horizontal gap through a single garment can indicate occlusion.
     if category in ("top", "bottom", "one_piece", "outerwear"):
         rows = np.flatnonzero(foreground.mean(axis=1) > 0.1)
-        if len(rows) and np.any(np.diff(rows) > max(3, image.height // 20)):
-            return body, "incomplete"
-    try:
-        candidate, mask = align(image, alpha, points) if GEOMETRY_ENABLED else (image, alpha)
-        try:
-            result = _render(candidate, mask, True)
-        except ValueError:
-            if candidate is image:
-                raise
-            result = _render(image, alpha, True)
-    except ValueError:
-        return body, "uncertain"
-    return result, "wrinkles" if _has_folds(image, alpha) else "ok"
+        if len(rows) and np.any(np.diff(rows) > max(3, alpha.height // 20)):
+            return True
+    return False
 
 
 def _render(image, alpha, framed):
@@ -132,7 +135,7 @@ def _render(image, alpha, framed):
             image = relight(image, alpha)
         result = frame(image, alpha)
         if result is None:
-            raise ValueError()  # HTTP 422 lets photo-intake keep the prepared source.
+            raise ValueError()
     else:
         result = Image.composite(image, Image.new("RGB", image.size, "white"), alpha)
     result.save(output, "JPEG", quality=90)

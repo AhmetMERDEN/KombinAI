@@ -47,3 +47,10 @@ test('expired total budget skips service, local timeout stays at 15 seconds', as
   assert.equal(calls, 1);
   assert.equal(timeout.mock.calls[0].arguments[0], 15000);
 });
+
+test('rejects a segmenter that echoes the input even with ok status', async () => {
+  const echo = async () => new Response(source, { headers: {
+    'Content-Type': 'image/jpeg', 'Content-Length': '1', 'X-Studio-Result': 'ok',
+  } });
+  assert.equal(await processImage(source, signal, 'flat-lay', context, echo), null);
+});

@@ -146,11 +146,12 @@ Deno.serve(async request => {
     if (request.headers.get('X-Photo-Analysis') !== 'gemini') {
       return Response.json({ draftId, status: 'uploaded', expiresAt: draft.expiresAt });
     }
-    async function analysisResponse(result: PhotoAnalysis, saved?: Uint8Array) {
+    async function analysisResponse(result: PhotoAnalysis | { status: 'cleanup_failed' }, saved?: Uint8Array) {
       let preview;
       if (cleanup && result.status === 'ready') {
         const bytes = saved ?? await storedBytes();
-        if (await hash(bytes) !== digest) preview = Buffer.from(bytes).toString('base64');
+        if (await hash(bytes) === digest) result = { status: 'needs_retake' };
+        else preview = Buffer.from(bytes).toString('base64');
       }
       return Response.json({ draftId, ...result, preview, expiresAt: draft.expiresAt }, {
         headers: { 'Cache-Control': 'no-store' },
@@ -186,14 +187,14 @@ Deno.serve(async request => {
       if (result.status !== 'ready') return await analysisResponse(result);
       const local = await validatedImage(source, signal, mode === 'catalog' ? 'flat-lay' : 'segment',
         { category: result.labels.category, mode: captureMode });
-      const cleaned = local?.bytes ?? null;
-      const preview = mode === 'catalog' && local?.status === 'wrinkles'
-        ? await catalogPreview(photo.bytes, cleaned, {
+      if (!local || await hash(local.bytes) === digest) return await analysisResponse({ status: 'cleanup_failed' });
+      const preview = mode === 'catalog' && local.status === 'wrinkles'
+        ? await catalogPreview(local.bytes, {
           value: Deno.env.get('CATALOG_GENERATION_ENABLED'),
           budgetReserved: false, // Phase 5 will reserve a generation slot for this draft.
         }, cutout => catalogPhoto(source, cutout, key, signal,
           async (bytes, deadline) => (await validatedImage(bytes, deadline, 'catalog'))?.bytes ?? null))
-        : cleaned ?? photo.bytes;
+        : local.bytes;
       // Bind retries to the original digest, but store only the reviewed image.
       await intake('reserve');
       saved = await upload(preview);

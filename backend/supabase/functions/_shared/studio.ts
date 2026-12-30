@@ -28,9 +28,11 @@ export async function processImage(source: Uint8Array, signal: AbortSignal,
     if (response.status !== 200 || response.headers.get('content-type') !== 'image/jpeg' ||
         !Number.isInteger(size) || size <= 0 || size > limit) return null;
     const bytes = new Uint8Array(await response.arrayBuffer());
-    return bytes.length === size ? { bytes, status } : null;
+    if (bytes.length !== size || (bytes.length === source.length &&
+        bytes.every((value, index) => value === source[index]))) return null;
+    return { bytes, status };
   } catch {
-    // Keep the prepared original if local processing is unavailable.
+    // The caller must request a retry without storing the source.
     return null;
   }
 }

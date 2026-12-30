@@ -30,7 +30,7 @@ class LandmarkTests(unittest.TestCase):
         with patch.dict("sys.modules", onnxruntime=Mock()):
             import server
         with patch.object(server, "_mask", return_value=(self.image, self.mask)):
-            self.assertEqual(server.studio(b"source", "top", "hanger"), (b"source", "incomplete"))
+            self.assertEqual(server.studio(b"source", "top", "hanger"), (server._render(self.image, self.mask, True), "ok"))
 
     def test_tilted_hangers(self):
         for row in synthetic_manifest():

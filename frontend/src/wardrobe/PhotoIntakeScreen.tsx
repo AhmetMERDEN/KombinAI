@@ -16,6 +16,7 @@ import { StudioCamera } from './StudioCamera';
 const failed = 'Fotoğraf açılamadı. Tekrar çek veya başka bir fotoğraf seç.';
 const uploadFailed = 'Taslak yüklenemedi. Tekrar dene veya başka bir fotoğraf seç.';
 const analysisErrors = {
+  cleanup_failed: 'Arka plan kaldırılamadı. Tekrar dene veya kıyafeti düz bir zeminde yeniden çek.',
   invalid_category: 'Geçerli bir kategori bulunamadı. Tekrar dene veya başka bir fotoğraf seç.',
   needs_retake: 'Tek bir parça net görünmüyor. Daha aydınlık bir yerde yeniden çek veya tekrar dene.',
   retryable: 'Analiz tamamlanamadı. Biraz sonra tekrar dene.',
@@ -35,7 +36,7 @@ function PhotoNotice({ userId }: { userId: string }) {
     <View style={styles.notice}>
       <Text style={styles.body}>
         Analiz et seçeneğiyle fotoğrafın Google Gemini’ye gönderilir. Yapay zekâ kıyafetin adını, kategorisini, rengini ve türünü önerir.
-        KombinAI arka planı kaldırır. Gemini, temizlenmiş fotoğraftan bir ürün görseli oluşturur ve orijinalle karşılaştırır.
+        KombinAI arka planı kaldırır. Kaydetmeden önce temizlenmiş görseli kontrol edebilirsin.
         Yalnızca kıyafeti gösteren, yüz veya kişisel bilgi içermeyen bir fotoğraf seç.
         Kaydetmediğin fotoğraf KombinAI’da 24 saat taslak olarak saklanır. Kaydettiğin fotoğrafı yalnızca sen dolabında görebilirsin.
         Google, kötüye kullanımı önlemek için fotoğrafı ve yanıtı daha uzun süre saklayabilir.
@@ -69,7 +70,7 @@ function Intake({ account, initialUri, initialFailure, onCancel, onSaved, onMult
   const [uploadInterrupted, setUploadInterrupted] = useState(false);
   const [analysis, setAnalysis] = useState<DraftAnalysis>();
   const [previewLoaded, setPreviewLoaded] = useState(false);
-  const waitingForPreview = !!analysis?.preview && !previewLoaded;
+  const waitingForPreview = analysis?.status === 'ready' && !previewLoaded;
   const uri = analysis?.preview ?? original;
   const labels = analysis?.status === 'ready' ? analysis.labels : undefined;
   const summary = featureSummary(labels?.features);
@@ -254,15 +255,10 @@ function Intake({ account, initialUri, initialFailure, onCancel, onSaved, onMult
             <Text style={styles.body}>Tek bir kıyafeti iyi ışıkta, tamamı görünecek şekilde fotoğrafla.</Text>
           )}
           {uri && !labels && (
-            <Text style={styles.caption}>Analiz et ile arka planı kaldırıp kıyafetin özelliklerini buluruz. Gemini aynı parçayı mağaza fotoğrafı gibi düzenlemeyi dener.</Text>
+            <Text style={styles.caption}>Analiz et ile arka planı kaldırıp kıyafetin özelliklerini buluruz. Kıyafeti açık gri bir zemine ortalarız.</Text>
           )}
-          {labels && analysis?.preview && (
-            <Text style={styles.caption}>Görsel yapay zekâyla düzenlenmiş olabilir. Kaydetmeden önce rengi, kesimi ve desenleri kontrol et.</Text>
-          )}
-          {labels && !analysis?.preview && (
-            <Text accessibilityRole="alert" style={styles.caption}>
-              Orijinal fotoğraf kullanılacak. Kıyafetin eksik veya gizli kalan bir kısmı varsa yeniden çekebilirsin.
-            </Text>
+          {labels && (
+            <Text style={styles.caption}>Arka plan kaldırıldı. Kaydetmeden önce rengi, kesimi ve desenleri kontrol et.</Text>
           )}
           {labels && (
             <>

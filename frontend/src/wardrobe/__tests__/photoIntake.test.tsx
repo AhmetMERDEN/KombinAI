@@ -76,7 +76,7 @@ test('kesintide aynı taslağı tekrar gönderir, vazgeçince bırakır', async 
   const draftId = endpoint.split('draftId=')[1];
   expect(draftId).toBeTruthy();
   const labels = { name: 'Mavi gömlek', category: 'top', color: 'blue', subtype: 'shirt' };
-  send.mockResolvedValueOnce({ ok: true, json: async () => ({ draftId, status: 'ready', labels }) } as Response);
+  send.mockResolvedValueOnce({ ok: true, json: async () => ({ draftId, status: 'ready', labels, preview: '/9j/2Q==' }) } as Response);
   await press('Tekrar dene');
   expect(send.mock.calls[1][0]).toBe(endpoint);
   expect(send.mock.calls[1][1]?.headers).toMatchObject({ 'X-Photo-Analysis': 'gemini' });
@@ -88,7 +88,7 @@ test('kesintide aynı taslağı tekrar gönderir, vazgeçince bırakır', async 
 });
 
 test.each([
-  ['invalid_category', /kategori/i], ['needs_retake', /tek bir/i],
+  ['cleanup_failed', /arka plan/i], ['invalid_category', /kategori/i], ['needs_retake', /tek bir/i],
   ['retryable', /analiz.*tekrar/i], ['rate_limited', /20 analiz/i],
 ])('%s durumunda aynı taslağı orijinal fotoğrafla yeniden analiz eder', async (status, message) => {
   gallery.mockResolvedValueOnce(photo(first)).mockResolvedValueOnce(photo(second));
@@ -98,7 +98,7 @@ test.each([
   send.mockImplementation(async url => ({
     ok: true, json: async () => ({
       draftId: String(url).split('draftId=')[1], status: send.mock.calls.length === 1 ? status : 'ready',
-      labels: { name: 'Kazak', category: 'top', color: 'unknown', subtype: null },
+      preview: '/9j/2Q==', labels: { name: 'Kazak', category: 'top', color: 'unknown', subtype: null },
     }),
   } as Response));
   await press('Analiz et');
@@ -124,10 +124,11 @@ async function analyzeSweater(source = 'Galeriden seç', labels: GarmentLabels =
   const send = jest.mocked(globalThis.fetch);
   send.mockImplementationOnce(async url => ({
     ok: true, json: async () => ({
-      draftId: String(url).split('draftId=')[1], status: 'ready', labels,
+      draftId: String(url).split('draftId=')[1], status: 'ready', labels, preview: '/9j/2Q==',
     }),
   } as Response));
   await press('Analiz et');
+  await fireEvent(screen.getByLabelText(preview), 'load');
   const endpoint = String(send.mock.calls[0][0]).replace('action=analyze', 'action=confirm');
   return { account, send, endpoint, draftId: endpoint.split('draftId=')[1] };
 }
@@ -310,20 +311,22 @@ test.each(['android', 'ios'] as const)('%s tek analizle temizlenmiş fotoğrafı
   expect(mockDelete).not.toHaveBeenCalled();
 });
 
-test('originalOnError temizleme başarısız olursa orijinali açıkça gösterir ve bir kez kaydeder', async () => {
-  const { send, draftId } = await analyzeSweater();
-  expect(screen.getByLabelText(preview)).toHaveProp('source', { uri: firstPreview });
-  expect(send.mock.calls[0][1]?.headers).not.toHaveProperty('X-Studio-Mode');
-  expect(screen.getByRole('alert')).toHaveTextContent(/eksik/i);
-  expect(screen.getByRole('button', { name: 'Yeniden çek' })).toBeEnabled();
-  send.mockResolvedValueOnce({ ok: true, json: async () => ({
-    draftId, status: 'confirmed', garment: { id: '1' },
-  }) } as Response);
-  await press('Dolaba kaydet');
-  expect(send).toHaveBeenCalledTimes(2);
-  expect(send.mock.calls[0][1]?.body).toEqual(Uint8Array.of(1).buffer);
-  expect(send.mock.calls[1][1]?.body).toBeUndefined();
-  expect(screen.queryByLabelText(preview)).toBeNull();
+test.each(['Galeriden seç', 'Fotoğraf çek'])('%s ile temizlenmemiş fotoğrafı kaydetmez', async source => {
+  const picker = source === 'Fotoğraf çek' ? camera : gallery;
+  picker.mockResolvedValueOnce(photo(first));
+  await open();
+  await press(source);
+  const send = jest.mocked(globalThis.fetch);
+  send.mockImplementationOnce(async url => ({
+    ok: true, json: async () => ({
+      draftId: String(url).split('draftId=')[1], status: 'ready', labels: sweater,
+    }),
+  } as Response));
+  await press('Analiz et');
+  expect(screen.getByRole('alert')).toHaveTextContent(/arka plan/i);
+  expect(screen.queryByText('Dolaba kaydet')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Tekrar dene' })).toBeEnabled();
+  expect(send).toHaveBeenCalledTimes(1);
 });
 
 beforeEach(() => {
