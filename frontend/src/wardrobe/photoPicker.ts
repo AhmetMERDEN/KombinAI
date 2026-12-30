@@ -13,7 +13,7 @@ const options: picker.ImagePickerOptions = { mediaTypes: ['images'], allowsMulti
 // Run before any new picker or encoder work. Preserve Android's pending single photo.
 export async function clearInterruptedPhotos() {
   const pending = Platform.OS === 'android' && await storage.getItemAsync(pendingKey).catch(() => true);
-  for (const name of ['ImageManipulator', 'ImagePicker']) {
+  for (const name of ['ImageManipulator', 'ImagePicker', 'Camera']) {
     if (name === 'ImagePicker' && pending) continue;
     try {
       const directory = new Directory(Paths.cache, name);
@@ -30,14 +30,26 @@ export async function clearInterruptedPhotos() {
 }
 
 // Expo SDK 58 writes UUID-named copies under ImagePicker. Never delete gallery originals.
-function releasePhoto(uri?: string) {
+function releasePhoto(uri?: string, folder: 'ImagePicker' | 'Camera' = 'ImagePicker') {
   if (!uri?.startsWith('file:///')) return;
   try {
-    const root = Paths.cache.uri.replace(/\/$/, '') + '/ImagePicker/';
+    const root = Paths.cache.uri.replace(/\/$/, '') + '/' + folder + '/';
     if (!uri.startsWith(root) || !/^[\da-f-]{36}\.[a-z0-9]+$/i.test(uri.slice(root.length))) return;
     new File(uri).delete();
   } catch {
     // The OS can evict a cache file before the preview closes.
+  }
+}
+
+export function releaseCapture(uri: string) {
+  releasePhoto(uri, 'Camera');
+}
+
+export async function prepareCapture(account: Account, uri: string, show: (uri: string) => void) {
+  try {
+    await account.run(() => preparePhoto(uri), bytes => show('data:image/jpeg;base64,' + fromByteArray(bytes)));
+  } finally {
+    releaseCapture(uri);
   }
 }
 

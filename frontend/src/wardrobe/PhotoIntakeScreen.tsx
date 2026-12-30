@@ -2,14 +2,15 @@ import { font, palette } from '../theme';
 import { uuid } from 'expo';
 import * as picker from 'expo-image-picker';
 import * as storage from 'expo-secure-store';
-import { useEffect, useRef, useState } from 'react';
-import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
+import { AppState, Image, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { isAnalysisOutput, type GarmentLabels } from '../../../backend/supabase/functions/_shared/domain';
 import type { Account } from '../../session';
 import { categoryNames, colorNames, featureSummary, GarmentFields, subtypeNames } from './GarmentEditor';
 import { type DraftAnalysis, DraftUnavailable, sendDraft } from './photoDraft';
-import { pickPhoto } from './photoPicker';
+import { pickPhoto, prepareCapture } from './photoPicker';
+import { StudioCamera } from './StudioCamera';
 
 const failed = 'Fotoğraf açılamadı. Tekrar çek veya başka bir fotoğraf seç.';
 const uploadFailed = 'Taslak yüklenemedi. Tekrar dene veya başka bir fotoğraf seç.';
@@ -49,10 +50,17 @@ function PhotoNotice({ userId }: { userId: string }) {
   );
 }
 
-export function PhotoIntakeScreen({ account, initialUri, initialFailure, onCancel, onSaved, onMulti }: {
+type IntakeProps = {
   onMulti?: () => void;
   account: Account; initialUri?: string; initialFailure?: boolean; onCancel: () => void; onSaved: () => void;
-}) {
+};
+
+export function PhotoIntakeScreen(props: IntakeProps) {
+  const { userId, expiresAt } = props.account.session;
+  return <Intake key={userId + '.' + expiresAt} {...props} />;
+}
+
+function Intake({ account, initialUri, initialFailure, onCancel, onSaved, onMulti }: IntakeProps) {
   const [original, setOriginal] = useState(initialUri);
   const analyzing = useRef(false);
   const draftId = useRef<string | undefined>(undefined);
@@ -71,6 +79,11 @@ export function PhotoIntakeScreen({ account, initialUri, initialFailure, onCance
   const active = useRef(true);
   const [error, setError] = useState<string | undefined>(initialFailure ? failed : undefined);
   const [busy, setBusy] = useState(false);
+  const [camera, setCamera] = useState<'closed' | 'studio' | 'system'>('closed');
+  const [denied, setDenied] = useState(false);
+  const settings = useRef(false);
+  const closeCamera = useCallback(() => setCamera('closed'), []);
+  const fallback = useCallback(() => setCamera('system'), []);
 
   useEffect(() => {
     active.current = true;
@@ -151,33 +164,69 @@ export function PhotoIntakeScreen({ account, initialUri, initialFailure, onCance
     }
   }
 
-  async function pick(source: 'camera' | 'gallery') {
+  async function pick(source: 'camera' | 'gallery' | 'system', request = true) {
     if (busy || sending || confirming.current) return;
+    settings.current = false;
+    setDenied(false);
     setBusy(true);
     setError(undefined);
     try {
-      if (source === 'gallery') {
-        await pickPhoto(account, source, show);
+      if (source !== 'camera') {
+        await pickPhoto(account, source === 'gallery' ? source : 'camera', show);
         return;
       }
       let permission = await picker.getCameraPermissionsAsync();
-      if (!permission.granted && permission.canAskAgain) {
+      if (!permission.granted && permission.canAskAgain && request && active.current) {
         permission = await picker.requestCameraPermissionsAsync();
       }
       if (!permission.granted) {
+        setDenied(true);
         setError(permission.canAskAgain
           ? 'Fotoğraf çekmek için kamera izni ver veya galeriden seç.'
           : 'Cihaz ayarlarından kamera iznini aç veya galeriden seç.');
         return;
       }
-      if (active.current) await pickPhoto(account, source, show);
+      if (active.current && AppState.currentState !== 'background') {
+        if (process.env.EXPO_PUBLIC_STUDIO_CAMERA === 'false') await pickPhoto(account, source, show);
+        else setCamera('studio');
+      }
     } catch (reason) {
-      setError(reason instanceof Error && 'code' in reason && reason.code === 'ERR_USER_REJECTED_PERMISSIONS'
+      const rejected = reason instanceof Error && 'code' in reason && reason.code === 'ERR_USER_REJECTED_PERMISSIONS';
+      setDenied(rejected);
+      setError(rejected
         ? 'Cihaz ayarlarından gerekli izinleri aç veya galeriden seç.' : failed);
     } finally {
       setBusy(false);
     }
   }
+
+  const resume = useEffectEvent(() => {
+    if (settings.current) void pick('camera', false);
+  });
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', state => {
+      if (state === 'active') resume();
+    });
+    return () => subscription.remove();
+  }, []);
+
+  const openSystem = useEffectEvent(() => void pick('system'));
+  useEffect(() => {
+    // Wait for the native preview to unmount before launching the picker.
+    if (camera === 'system') queueMicrotask(() => {
+      if (active.current && AppState.currentState !== 'background') openSystem();
+    });
+  }, [camera]);
+
+  if (camera === 'studio') return (
+    <Modal onRequestClose={closeCamera}>
+      <StudioCamera onCancel={closeCamera} onUnavailable={fallback} onCapture={raw => {
+        closeCamera();
+        setBusy(true);
+        void prepareCapture(account, raw, show).catch(() => setError(failed)).finally(() => setBusy(false));
+      }} />
+    </Modal>
+  );
 
   return (
     <Modal animationType="slide" onRequestClose={cancel}>
@@ -249,6 +298,17 @@ export function PhotoIntakeScreen({ account, initialUri, initialFailure, onCance
             <Pressable accessibilityRole="button" disabled={busy || sending} onPress={() => void upload()}
               style={[styles.button, styles.primary]}>
               <Text style={[styles.label, styles.white]}>{sending ? 'Analiz ediliyor…' : analysis || uploadInterrupted ? 'Tekrar dene' : 'Analiz et'}</Text>
+            </Pressable>
+          )}
+          {denied && (
+            <Pressable accessibilityRole="button" style={styles.button} disabled={busy || sending} onPress={() => {
+              settings.current = true;
+              void Linking.openSettings().catch(() => {
+                settings.current = false;
+                setError('Ayarlar açılamadı. Cihaz ayarlarından kamera iznini aç veya galeriden seç.');
+              });
+            }}>
+              <Text style={styles.label}>Ayarları aç</Text>
             </Pressable>
           )}
           <Pressable accessibilityRole="button" disabled={busy || sending} onPress={() => void pick('camera')}
