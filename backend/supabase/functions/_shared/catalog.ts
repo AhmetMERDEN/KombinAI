@@ -21,6 +21,18 @@ function jpeg(bytes: Uint8Array) {
   return { inlineData: { mimeType: 'image/jpeg' as const, data: Buffer.from(bytes).toString('base64') } };
 }
 
+export function generationEnabled(value: string | undefined): boolean {
+  return value === 'true';
+}
+
+export async function catalogPreview(prepared: Uint8Array, cutout: Uint8Array | null,
+  policy: { value: string | undefined; budgetReserved: boolean },
+  generate: (cutout: Uint8Array) => Promise<Uint8Array>): Promise<Uint8Array> {
+  if (!cutout) return prepared;
+  if (!generationEnabled(policy.value) || !policy.budgetReserved) return cutout;
+  return generate(cutout);
+}
+
 export async function catalogPhoto(original: Uint8Array, cutout: Uint8Array, key: string | undefined,
   signal: AbortSignal, normalize: (bytes: Uint8Array, signal: AbortSignal) => Promise<Uint8Array | null>,
   fetcher = fetch): Promise<Uint8Array> {
