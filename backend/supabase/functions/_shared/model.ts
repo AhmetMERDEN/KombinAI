@@ -98,10 +98,10 @@ function suggestedFeatures(category: Category, features: unknown) {
 }
 
 export async function analyzePhoto(jpeg: Uint8Array, apiKey: string | undefined,
-  fetcher = fetch): Promise<PhotoAnalysis> {
+  fetcher = fetch, signal?: AbortSignal): Promise<PhotoAnalysis> {
   if (!apiKey?.trim()) return { status: 'retryable' };
   const output = await generateJson({
-    instructions, schema,
+    instructions, schema, signal,
     part: { inlineData: { mimeType: 'image/jpeg', data: Buffer.from(jpeg).toString('base64') } },
   }, apiKey, fetcher);
   if (!output || typeof output !== 'object') return { status: 'retryable' };

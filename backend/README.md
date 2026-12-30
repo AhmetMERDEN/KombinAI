@@ -301,9 +301,16 @@ büyük gövde 413, geçersiz JPEG 415 ve geçici servis hatası 503 döndürür
 
 Mobil istemci `X-Photo-Analysis: gemini` ve `X-Photo-Cleanup: catalog` başlıklarını
 birlikte gönderir. Bu modda her analiz denemesi aynı taslak kimliğini ve ilk
-JPEG'i gerektirir. Sunucu oturum ve kota kontrolünden sonra aynı fotoğrafı
-EXIF olmadan Gemini'ye ve yerel segmentasyon servisine paralel gönderir.
-Bu sayede maske hatası renk veya tür tahminini etkilemez.
+JPEG'i gerektirir. Stüdyo kamerası isteğe bağlı `X-Studio-Mode` başlığında
+`flat` veya `hanger` gönderir. Başlıksız galeri ve eski istemciler için sunucu
+`unknown` kullanır. Diğer değerler HTTP 400 döndürür.
+
+Sunucu oturum ve kota kontrolünden sonra EXIF içermeyen JPEG'i Gemini'ye
+gönderir. Analiz hazırsa aynı JPEG'i tek seferde yerel servise iletir.
+`X-Studio-Category` değerini analiz belirler. Kamera kategorisi telefonda kalır.
+İç JPEG yanıtının `X-Studio-Result` başlığı `ok`, `wrinkles`, `incomplete`
+veya `uncertain` olabilir. Son iki durumda veya geçersiz yanıtta kaynak korunur.
+Analiz ve yerel işleme toplam 120 saniyeyi paylaşır.
 
 Eski `segment` modu beyaz zemini korur. `catalog` modunda sunucu kesimi 3:4
 açık gri bir zemine ortalar. Sunucuda `CATALOG_GENERATION_ENABLED` tanımsızsa

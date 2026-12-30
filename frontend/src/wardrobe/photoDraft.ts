@@ -2,6 +2,7 @@ import { toByteArray } from 'base64-js';
 
 import { isAnalysisOutput, type GarmentLabels, type PhotoAnalysis } from '../../../backend/supabase/functions/_shared/domain';
 import { modelRequestTimeoutMs } from '../../../backend/supabase/functions/_shared/modelTimeout';
+import type { CaptureMode } from './captureGuide';
 import { maxBytes } from './preparePhoto';
 import type { Session } from '../../auth';
 import { key, url } from '../../supabaseConfig';
@@ -9,13 +10,13 @@ import { key, url } from '../../supabaseConfig';
 export class DraftUnavailable extends Error {}
 export type DraftAnalysis = PhotoAnalysis & { preview?: string };
 
-export function sendDraft(session: Session, draftId: string, action: 'analyze', uri?: string): Promise<DraftAnalysis>;
+export function sendDraft(session: Session, draftId: string, action: 'analyze', uri?: string, mode?: CaptureMode): Promise<DraftAnalysis>;
 export function sendDraft(session: Session, draftId: string, action: 'discard'): Promise<void>;
 export function sendDraft(session: Session, draftId: string, action: 'crop', uri: string): Promise<void>;
 export function sendDraft(session: Session, draftId: string, action: 'confirm-crop', corrections: GarmentLabels): Promise<void>;
 export function sendDraft(session: Session, draftId: string, action: 'confirm', corrections?: GarmentLabels): Promise<void>;
 export async function sendDraft(session: Session, draftId: string, action: 'analyze' | 'discard' | 'confirm' | 'crop' | 'confirm-crop',
-  payload?: string | GarmentLabels):
+  payload?: string | GarmentLabels, mode?: CaptureMode):
   Promise<DraftAnalysis | void> {
   if (!key || !url || Date.now() >= session.expiresAt) throw new Error();
   const controller = new AbortController();
@@ -30,6 +31,7 @@ export async function sendDraft(session: Session, draftId: string, action: 'anal
         apikey: key, Authorization: `Bearer ${session.accessToken}`,
         'Content-Type': confirming ? 'application/json' : 'image/jpeg',
         ...(action === 'analyze' && { 'X-Photo-Analysis': 'gemini', 'X-Photo-Cleanup': 'catalog' }),
+        ...(action === 'analyze' && mode && { 'X-Studio-Mode': mode }),
       },
       body: typeof payload === 'string'
         ? toByteArray(payload.slice('data:image/jpeg;base64,'.length)).buffer as ArrayBuffer

@@ -10,6 +10,7 @@ import type { Account } from '../../session';
 import { categoryNames, colorNames, featureSummary, GarmentFields, subtypeNames } from './GarmentEditor';
 import { type DraftAnalysis, DraftUnavailable, sendDraft } from './photoDraft';
 import { pickPhoto, prepareCapture } from './photoPicker';
+import type { CaptureMode } from './captureGuide';
 import { StudioCamera } from './StudioCamera';
 
 const failed = 'Fotoğraf açılamadı. Tekrar çek veya başka bir fotoğraf seç.';
@@ -62,6 +63,7 @@ export function PhotoIntakeScreen(props: IntakeProps) {
 
 function Intake({ account, initialUri, initialFailure, onCancel, onSaved, onMulti }: IntakeProps) {
   const [original, setOriginal] = useState(initialUri);
+  const [mode, setMode] = useState<CaptureMode>();
   const analyzing = useRef(false);
   const draftId = useRef<string | undefined>(undefined);
   const [uploadInterrupted, setUploadInterrupted] = useState(false);
@@ -108,10 +110,11 @@ function Intake({ account, initialUri, initialFailure, onCancel, onSaved, onMult
     onCancel();
   }
 
-  function show(next?: string) {
+  function show(next?: string, captureMode?: CaptureMode) {
     if (!active.current) return;
     discard();
     setOriginal(next);
+    setMode(captureMode);
   }
 
   async function upload() {
@@ -121,7 +124,7 @@ function Intake({ account, initialUri, initialFailure, onCancel, onSaved, onMult
     setError(undefined);
     try {
       const id = draftId.current ??= uuid.v4();
-      await account.run(() => sendDraft(account.session, id, 'analyze', original), result => {
+      await account.run(() => sendDraft(account.session, id, 'analyze', original, mode), result => {
         if (active.current && draftId.current === id) {
           setUploadInterrupted(false);
           setPreviewLoaded(false);
@@ -220,10 +223,10 @@ function Intake({ account, initialUri, initialFailure, onCancel, onSaved, onMult
 
   if (camera === 'studio') return (
     <Modal onRequestClose={closeCamera}>
-      <StudioCamera onCancel={closeCamera} onUnavailable={fallback} onCapture={raw => {
+      <StudioCamera onCancel={closeCamera} onUnavailable={fallback} onCapture={(raw, captureMode) => {
         closeCamera();
         setBusy(true);
-        void prepareCapture(account, raw, show).catch(() => setError(failed)).finally(() => setBusy(false));
+        void prepareCapture(account, raw, uri => show(uri, captureMode)).catch(() => setError(failed)).finally(() => setBusy(false));
       }} />
     </Modal>
   );
@@ -244,7 +247,7 @@ function Intake({ account, initialUri, initialFailure, onCancel, onSaved, onMult
               onLoad={() => { if (analysis?.preview) setPreviewLoaded(true); }}
               onError={() => {
                 if (confirming.current) return;
-                show(analysis?.preview ? original : undefined);
+                show(analysis?.preview ? original : undefined, mode);
                 setError(failed);
               }} />
           ) : (
@@ -257,7 +260,9 @@ function Intake({ account, initialUri, initialFailure, onCancel, onSaved, onMult
             <Text style={styles.caption}>Görsel yapay zekâyla düzenlenmiş olabilir. Kaydetmeden önce rengi, kesimi ve desenleri kontrol et.</Text>
           )}
           {labels && !analysis?.preview && (
-            <Text style={styles.caption}>Arka plan temizlenemedi. Kaydedersen orijinal fotoğraf kullanılacak.</Text>
+            <Text accessibilityRole="alert" style={styles.caption}>
+              Orijinal fotoğraf kullanılacak. Kıyafetin eksik veya gizli kalan bir kısmı varsa yeniden çekebilirsin.
+            </Text>
           )}
           {labels && (
             <>
