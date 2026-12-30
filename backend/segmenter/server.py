@@ -6,12 +6,14 @@ import onnxruntime as ort
 from PIL import Image, ImageFilter
 
 from framing import frame
+from geometry import align
 from landmarks import locate
 from lighting import relight
 
 
 # Keep disabled until the Phase 0 blind review and CPU gates pass.
 RELIGHT_ENABLED = False
+GEOMETRY_ENABLED = False
 
 
 options = ort.SessionOptions()
@@ -96,7 +98,7 @@ def studio(body, category, mode):
     if mode not in ("flat", "hanger", "unknown"):
         raise ValueError()
     image, alpha = _mask(body, True)
-    _, alpha, status = locate(image, alpha, category, mode)
+    points, alpha, status = locate(image, alpha, category, mode)
     if status == "incomplete":
         return body, status
     foreground = np.asarray(alpha) >= 128
@@ -111,7 +113,13 @@ def studio(body, category, mode):
         if len(rows) and np.any(np.diff(rows) > max(3, image.height // 20)):
             return body, "incomplete"
     try:
-        result = _render(image, alpha, True)
+        candidate, mask = align(image, alpha, points) if GEOMETRY_ENABLED else (image, alpha)
+        try:
+            result = _render(candidate, mask, True)
+        except ValueError:
+            if candidate is image:
+                raise
+            result = _render(image, alpha, True)
     except ValueError:
         return body, "uncertain"
     return result, "wrinkles" if _has_folds(image, alpha) else "ok"

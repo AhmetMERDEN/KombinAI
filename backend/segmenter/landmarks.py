@@ -62,13 +62,20 @@ def _points(mask, category, x, y):
     mid = w // 2
     if category == "bottom":
         waist = np.flatnonzero(mask[0])
-        hems = np.flatnonzero(mask[-1])
-        if (waist.size < .65 * w or hems.size < .45 * w or
+        if (waist.size < .65 * w or
                 mask[-h // 8:, mid].any() or not mask[h // 8, mid]):
             return {}
+        # Measure each cuff separately, requiring a broad, nearly level pair.
+        hems = []
+        for leg in (mask[:, :mid], mask[:, :mid - 1:-1]):
+            row = h - 1 - int(leg[::-1].any(axis=1).argmax())
+            columns = np.flatnonzero(leg[row])
+            if h - 1 - row > .04 * h or columns.size < .225 * w:
+                return {}
+            hems.append((int(columns[0]), y + row))
         return {"left_waist": (x + int(waist[0]), y), "right_waist": (x + int(waist[-1]), y),
-                "left_hem": (x + int(hems[0]), y + h - 1),
-                "right_hem": (x + int(hems[-1]), y + h - 1)}
+                "left_hem": (x + hems[0][0], hems[0][1]),
+                "right_hem": (x + w - 1 - hems[1][0], hems[1][1])}
 
     neck = int(profile[mid])
     if not .035 * h <= neck <= .22 * h:
