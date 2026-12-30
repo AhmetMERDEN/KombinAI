@@ -6,6 +6,11 @@ import onnxruntime as ort
 from PIL import Image, ImageFilter
 
 from framing import frame
+from lighting import relight
+
+
+# Keep disabled until the Phase 0 blind review and CPU gates pass.
+RELIGHT_ENABLED = False
 
 
 options = ort.SessionOptions()
@@ -66,6 +71,8 @@ def segment(body, framed=False):
     alpha = alpha.resize(image.size, Image.Resampling.LANCZOS)
     output = BytesIO()
     if framed:
+        if RELIGHT_ENABLED:
+            image = relight(image, alpha)
         result = frame(image, alpha)
         if result is None:
             raise ValueError()  # HTTP 422 lets photo-intake keep the prepared source.
