@@ -7,6 +7,12 @@ from PIL import Image
 MIN_SYMMETRY = 0.95
 
 
+def symmetry(mask):
+    """Intersection over union with the horizontal reflection of a tight crop."""
+    mirror = mask[:, ::-1]
+    return (mask & mirror).sum() / (mask | mirror).sum()
+
+
 def _hook_cut(image, alpha, mask, left, top, right, bottom):
     """Return a safe horizontal cut, zero for no hook, or None for overlap."""
     width = right - left
@@ -53,27 +59,38 @@ def _hook_cut(image, alpha, mask, left, top, right, bottom):
 
 def _points(mask, category, x, y):
     h, w = mask.shape
-    mirror = mask[:, ::-1]
-    if (mask & mirror).sum() / (mask | mirror).sum() < MIN_SYMMETRY:
-        return {}
     if not mask.any(axis=0).all():
         return {}
     profile = mask.argmax(axis=0)
     mid = w // 2
     if category == "bottom":
-        waist = np.flatnonzero(mask[0])
-        if (waist.size < .65 * w or
-                mask[-h // 8:, mid].any() or not mask[h // 8, mid]):
+        # Rounded corners and segmentation noise make the extreme row unreliable.
+        band = mask[:max(2, h // 20)]
+        widths = band.sum(axis=1)
+        spans = w - band.argmax(axis=1) - band[:, ::-1].argmax(axis=1)
+        rows = np.flatnonzero((widths >= .45 * w) & (widths >= .9 * spans))
+        if not rows.size or mask[-h // 8:, mid].any() or not mask[h // 8, mid]:
             return {}
+        waist_y = int(rows[0])
+        waist = np.flatnonzero(mask[waist_y])
         # Measure each cuff separately, requiring a broad, nearly level pair.
         hems = []
-        for leg in (mask[:, :mid], mask[:, :mid - 1:-1]):
-            row = h - 1 - int(leg[::-1].any(axis=1).argmax())
-            columns = np.flatnonzero(leg[row])
-            if h - 1 - row > .04 * h or columns.size < .225 * w:
+        for leg in (mask[:, :mid], mask[:, ::-1][:, :mid]):
+            band = leg[-max(2, h // 16):]
+            columns = np.flatnonzero(band.any(axis=0))
+            if columns.size < .225 * w:
                 return {}
-            hems.append((int(columns[0]), y + row))
-        return {"left_waist": (x + int(waist[0]), y), "right_waist": (x + int(waist[-1]), y),
+            depths = band[::-1, columns].argmax(axis=0)
+            depth = int(np.median(depths))
+            if depth > .04 * h or np.count_nonzero(abs(depths - depth) <= .02 * h) < .225 * w:
+                return {}
+            row = h - 1 - depth
+            support = np.flatnonzero(leg[row])
+            if not support.size:
+                return {}
+            hems.append((int(support[0]), y + row))
+        return {"left_waist": (x + int(waist[0]), y + waist_y),
+                "right_waist": (x + int(waist[-1]), y + waist_y),
                 "left_hem": (x + hems[0][0], hems[0][1]),
                 "right_hem": (x + w - 1 - hems[1][0], hems[1][1])}
 
@@ -92,6 +109,9 @@ def _points(mask, category, x, y):
         outer = x if sign == 1 else x + w - 1
         points[side + "_shoulder"] = (outer + sign * shoulder, y + int(edge[shoulder]))
         points[side + "_sleeve"] = (outer, y + int(edge[0]))
+    # A missing half of the lower garment is not a sleeve displacement.
+    if not all(half[-max(2, h // 25):].any() for half in (mask[:, :mid], mask[:, -mid:])):
+        return {}
     return points
 
 

@@ -168,7 +168,10 @@ def make_sheet(original, paths):
 
 def prepare(folder, old, new, dest):
     """Only share the sheets directory. The coordinator keeps the side key."""
-    rows = inputs(folder)
+    prepare_rows(inputs(folder), folder, old, new, dest)
+
+
+def prepare_rows(rows, folder, old, new, dest):
     applied = read_json(new / "applied.json")
     if not isinstance(applied, dict) or set(applied) != {r["product_id"] for r in rows}:
         raise ValueError("Supply application flags for every product")
@@ -198,8 +201,12 @@ def prepare(folder, old, new, dest):
 
 
 def reveal(dest):
+    return reveal_rows(dest, synthetic_manifest())
+
+
+def reveal_rows(dest, expected_rows, *, require_change=False):
     rows = read_json(dest / "key.json")
-    for row, expected in zip(rows, synthetic_manifest(), strict=True):
+    for row, expected in zip(rows, expected_rows, strict=True):
         if any(row.get(key) != value for key, value in expected.items()):
             raise ValueError("Changed evaluation set")
     first, second, third = [read_json(dest / name) for name in ("1.json", "2.json", "3.json")]
@@ -217,6 +224,9 @@ def reveal(dest):
             if not isinstance(changes, list):
                 raise ValueError(f"Expected critical change list for {code}")
             row["critical"].extend(changes)
+        if require_change and not row["applied"]:
+            winner(row)  # Validate the votes before treating identical JPEGs as ties.
+            row["votes"] = ["tie", "tie"]
     return score(rows)
 
 
