@@ -374,19 +374,13 @@ async function open(userId = 'a') {
   return account;
 }
 
-test('ilk kullanım açıklamasını yalnızca ilgili hesap kapatır', async () => {
-  await storage.setItemAsync('kombinai.photoNotice.v3.a', 'seen');
+test('yeni hesapta ilk kullanım kartı olmadan fotoğraf seçeneklerini gösterir', async () => {
   jest.mocked(getWardrobe).mockResolvedValue({ version: '0', garments: [] });
-  await open();
-  expect(screen.getByText(/Google Gemini/)).toBeOnTheScreen();
-  expect(screen.getByText(/yapay zekâ/i)).toHaveTextContent(/KombinAI’da 24 saat.*Google.*saklayabilir/);
-  await press('Anladım');
-  await press('Vazgeç');
-  await press('Parça ekle');
-  expect(screen.queryByText(/yapay zekâ/i)).toBeNull();
-  await screen.unmount();
-  await open('b');
-  expect(screen.getByText(/yapay zekâ/i)).toBeOnTheScreen();
+  await open('new-user');
+  expect(screen.queryByText(/Analiz et seçeneğiyle|Google Gemini/)).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Anladım' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Fotoğraf çek' })).toBeOnTheScreen();
+  expect(screen.getByRole('button', { name: 'Galeriden seç' })).toBeOnTheScreen();
 });
 
 test('galeriden tek fotoğrafı yerel gösterir, vazgeçince seçimi siler ve dolabı korur', async () => {
