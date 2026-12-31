@@ -51,9 +51,11 @@ Bulut hesabı ve harici SMTP gerekmez. Yerel giriş ve otomatik testler
 Gemini anahtarı olmadan çalışır.
 
 Fotoğraf analizi ve modelle kombin sıralaması için yalnızca
-`backend/supabase/functions/.env.local` içinde `GEMINI_API_KEY` tanımlayın.
-Ardından `backend/` içinde ayrı terminalde
-`npx supabase functions serve --env-file supabase/functions/.env.local` çalıştırın.
+`backend/supabase/functions/.env` içinde `GEMINI_API_KEY` tanımlayın.
+`npm start` bu dosyayı otomatik yükler. Eski kurulumlarda aynı dizindeki
+`.env.local` dosyasını `.env` olarak yeniden adlandırın. Mevcut bir `.env`
+varsa yalnızca eksik anahtarı ekleyin. Supabase zaten çalışıyorsa
+`backend/` içinde `npx supabase stop` ve ardından `npm start` çalıştırın.
 [Canlı model kullanımı](backend/README.md#fotoğraf-analizi) ücretli olabilir.
 
 ### Mobil bağlantı

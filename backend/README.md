@@ -347,7 +347,7 @@ için aynı özel ağ erişimini ayrıca sağlamak gerekir.
 `REQUIRE_CATALOG_GENERATION=1` yerel kesimi hata sayar. Faz 5'e kadar bu seçeneği kapalı tutun.
 Ayrıca her önizlemeyi hem kaynak hem farklı kıyafetle sınamak için
 `$env:VERIFY_CATALOG_PAIRS='1'` ile
-`node --env-file=supabase/functions/.env.local --test tests/intake.live.mjs`
+`node --env-file=supabase/functions/.env --test tests/intake.live.mjs`
 çalıştırın. Bu seçenek altı ek model çağrısı yapabilir. Testten sonra
 `Remove-Item Env:VERIFY_CATALOG_PAIRS,Env:REQUIRE_CATALOG_GENERATION -ErrorAction SilentlyContinue`
 ile seçenekleri kapatın.
@@ -355,7 +355,7 @@ ile seçenekleri kapatın.
 ### Gemini yapılandırması
 
 Yerel model denemesi için `backend/` içinde, Git'in yok saydığı
-`supabase/functions/.env.local` dosyasına yalnızca sunucuda kullanılacak
+`supabase/functions/.env` dosyasına yalnızca sunucuda kullanılacak
 `GEMINI_API_KEY` değerini ekleyin. [Google AI Studio anahtarını](https://ai.google.dev/gemini-api/docs/api-key)
 mobil uygulamaya veya Git'e eklemeyin.
 
@@ -367,15 +367,18 @@ gönderilmez. Sentetik tişört ve iki sıralama testiyle birlikte en fazla alt�
 istek ücretli olabilir. Docker veya kullanıcı hesabı gerekmez.
 Anahtar eksikse istek göndermeden hata verir.
 
-Mobil uygulamada denemek için [Supabase işlevini](https://supabase.com/docs/guides/functions/secrets)
-ayrı terminalde başlatın.
+Mobil uygulama için `npm start` yeterlidir. [Supabase](https://supabase.com/docs/guides/functions/secrets)
+başlarken `supabase/functions/.env` dosyasını okur. Eski `.env.local` dosyanızı
+aynı dizinde `.env` olarak yeniden adlandırın. Zaten bir `.env` varsa üzerine
+yazmadan eksik anahtarı ekleyin. Çalışan serviste değişikliği uygulamak için
+`backend/` içinde şu komutları çalıştırın.
 
 ```sh
-npx supabase functions serve --env-file supabase/functions/.env.local
+npx supabase stop
+npm start
 ```
 
-Bu moddaki gerçek istekler ücretli olabilir. Otomatik entegrasyon testleri için
-`npx supabase functions serve` yeterlidir. `npm test` eski istemci yüklemesini
+Gerçek istekler ücretli olabilir. `npm test` eski istemci yüklemesini
 ve eşzamanlı kota denetimini gerçek modele istek göndermeden sınar.
 `node --test tests/model.test.mjs` örnek model yanıtlarıyla çevrimdışı çalışır.
 
