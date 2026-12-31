@@ -6,19 +6,12 @@ import { type Favorite, listFavorites, removeFavorite, saveFavorite } from './fa
 
 export function useFavorites(account: Account, screen: 'wardrobe' | 'outfits' | 'favorites') {
   const [items, setItems] = useState<Favorite[]>();
-  const [personalized, setPersonalized] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const latest = useRef(0);
   const writing = useRef(false);
   const refreshAfterWrite = useRef(false);
-
-  useEffect(() => {
-    if (!personalized) return;
-    account.setRecentOutfits([]);
-    return () => account.setRecentOutfits(undefined);
-  }, [account, personalized]);
 
   const refresh = useCallback(() => {
     if (writing.current) {
@@ -76,7 +69,7 @@ export function useFavorites(account: Account, screen: 'wardrobe' | 'outfits' | 
     }
   }
 
-  return { items, loading, saving, error, refresh, invalidate, toggle, personalized, setPersonalized };
+  return { items, loading, saving, error, refresh, invalidate, toggle };
 }
 
 export type Favorites = ReturnType<typeof useFavorites>;

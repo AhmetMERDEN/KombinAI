@@ -53,7 +53,6 @@ function PhotoNotice({ userId }: { userId: string }) {
 }
 
 type IntakeProps = {
-  onMulti?: () => void;
   account: Account; initialUri?: string; initialFailure?: boolean; onCancel: () => void; onSaved: () => void;
 };
 
@@ -62,7 +61,7 @@ export function PhotoIntakeScreen(props: IntakeProps) {
   return <Intake key={userId + '.' + expiresAt} {...props} />;
 }
 
-function Intake({ account, initialUri, initialFailure, onCancel, onSaved, onMulti }: IntakeProps) {
+function Intake({ account, initialUri, initialFailure, onCancel, onSaved }: IntakeProps) {
   const [original, setOriginal] = useState(initialUri);
   const [mode, setMode] = useState<CaptureMode>();
   const analyzing = useRef(false);
@@ -288,8 +287,7 @@ function Intake({ account, initialUri, initialFailure, onCancel, onSaved, onMult
               </Pressable>
             </>
           )}
-          <Text style={styles.caption}>{analysis ? 'Taslak ilk yüklemeden itibaren 24 saat geçerli.' :
-            'Analiz için gönderdiğin fotoğraf KombinAI’da 24 saat boyunca özel taslak olarak saklanır.'}</Text>
+          {analysis && <Text style={styles.caption}>Taslak ilk yüklemeden itibaren 24 saat geçerli.</Text>}
           {!labels && <PhotoNotice userId={account.session.userId} />}
           {!labels && error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
           {!error && !sending && analysis && analysis.status !== 'ready' && (
@@ -320,11 +318,6 @@ function Intake({ account, initialUri, initialFailure, onCancel, onSaved, onMult
             style={[styles.button, busy && styles.disabled]}>
             <Text style={styles.label}>Galeriden seç</Text>
           </Pressable>
-          {!uri && onMulti && (
-            <Pressable accessibilityRole="button" disabled={busy || sending} onPress={onMulti} style={styles.button}>
-              <Text style={styles.label}>Tek kareden birden fazla parça ekle</Text>
-            </Pressable>
-          )}
         </View>
       </ScrollView>
     </Modal>

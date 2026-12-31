@@ -61,98 +61,27 @@ async function open(...garments: Garment[]) {
 
 afterEach(() => { globalThis.fetch = original; });
 
-const consent = () => screen.getByRole('switch', { name: 'Favori benzerliğini göster' });
-const score = (value: number) => expect(screen.getByText(`Favori benzerliği · ${value}/100`)).toBeOnTheScreen();
-
-test('tek kombini tekrar sunar, aynı isteğin tekrarını saymaz ve izin kapanınca geçmişi siler', async () => {
-  const account = await open(dress);
-  await press('Kombin öner');
-  await press('Seçmeden devam et');
-  expect(account.cache.recentOutfits).toBeUndefined();
-  await fireEvent(consent(), 'valueChange', true);
-  expect(account.cache.recentOutfits).toEqual([]);
-  await press('Dolaba dön');
-  rank.mockRejectedValueOnce(new Error());
-  await press('Kombin öner');
-  await press('Seçmeden devam et');
-  expect(account.cache.recentOutfits).toEqual([dress.id]);
-  await press('Tekrar dene');
-  expect(screen.getByText(reason)).toBeOnTheScreen();
-  expect(account.cache.recentOutfits).toEqual([dress.id]);
-  await press('Dolaba dön');
-  await press('Kombin öner');
-  await press('Seçmeden devam et');
-  expect(screen.getByText(reason)).toBeOnTheScreen();
-  expect(account.cache.recentOutfits).toEqual([dress.id, dress.id]);
-  await fireEvent(consent(), 'valueChange', false);
-  expect(account.cache.recentOutfits).toBeUndefined();
-  await fireEvent(consent(), 'valueChange', true);
-  expect(account.cache.recentOutfits).toEqual([]);
-  await press('Dolaba dön');
-  await press('Kombin öner');
-  await press('Seçmeden devam et');
-  expect(account.cache.recentOutfits).toEqual([dress.id]);
-  account.close();
-  expect(account.cache.recentOutfits).toBeUndefined();
-});
-
-test('iptal edilen ve eski dolaba ait yanıtları geçmişe eklemez', async () => {
-  const account = await open(dress);
-  let finish!: () => void;
-  rank.mockReturnValueOnce(new Promise(resolve => { finish = () => resolve(response(single)); }));
-  await press('Kombin öner');
-  await press('Seçmeden devam et');
-  await fireEvent(consent(), 'valueChange', true);
-  await press('Dolaba dön');
-  await act(async () => finish());
-  rank.mockResolvedValueOnce(response(single, 409));
-  await press('Kombin öner');
-  await press('Seçmeden devam et');
-  expect(account.cache.recentOutfits).toEqual([]);
-});
-
-test('oturum iznini korur, favori ekleme ve kaldırmayı hemen yansıtır, kapatınca kayıtları korur', async () => {
+test('il ve mevsim seçmeden devam eder, favori puanı göstermez', async () => {
   const saved = { id: 'f', garments: [shirt, jeans] };
   jest.mocked(saveFavorite).mockResolvedValueOnce(saved);
   await open(shirt, jeans);
   await press('Kombin öner');
+  expect(screen.getByText('Hava durumu')).toBeOnTheScreen();
+  expect(screen.getByText('Mevsim')).toBeOnTheScreen();
+  expect(screen.queryByText(/Favori benzerliği/)).toBeNull();
   await press('Seçmeden devam et');
-  expect(consent()).toHaveProp('value', false);
-  await fireEvent(consent(), 'valueChange', true);
-  score(50);
   await press('Favoriye ekle');
-  score(100);
-  await fireEvent(consent(), 'valueChange', false);
   expect(screen.queryByText(/Favori benzerliği ·/)).toBeNull();
   expect(removeFavorite).not.toHaveBeenCalled();
-  await fireEvent(consent(), 'valueChange', true);
-  score(100);
   await press('Favoriden çıkar');
-  score(50);
+  expect(removeFavorite).toHaveBeenCalledTimes(1);
   expect(rank).toHaveBeenCalledTimes(1);
-  await press('Dolaba dön');
-  jest.mocked(listFavorites).mockRejectedValueOnce(new Error());
-  await press('Kombin öner');
-  await press('Seçmeden devam et');
-  score(50);
 });
 
-test('kayıtlı favorinin eksik stilini dolaptan alır ve yalnızca izinle gösterir', async () => {
-  const classic: Garment = { ...dress, color: 'unknown', features: { style: 'classic' } };
-  await open(classic);
-  jest.mocked(listFavorites).mockResolvedValueOnce([{ id: 'f', garments: [{ ...dress, color: 'unknown' }] }]);
+test('hesap değişince eski hesabın geç gelen favorilerini yok sayar', async () => {
+  await open(shirt, jeans);
   await press('Kombin öner');
   await press('Seçmeden devam et');
-  expect(screen.queryByText(/Favori benzerliği ·/)).toBeNull();
-  await fireEvent(consent(), 'valueChange', true);
-  score(100);
-});
-
-test('hesap değişince izni sıfırlar ve eski hesabın geç favorilerini yok sayar', async () => {
-  const previous = await open(shirt, jeans);
-  await press('Kombin öner');
-  await press('Seçmeden devam et');
-  await fireEvent(consent(), 'valueChange', true);
   await press('Dolaba dön');
   let finish!: () => void;
   jest.mocked(listFavorites).mockReturnValueOnce(new Promise(resolve => {
@@ -160,17 +89,12 @@ test('hesap değişince izni sıfırlar ve eski hesabın geç favorilerini yok s
   }));
   await press('Kombin öner');
   await press('Seçmeden devam et');
-  expect(previous.cache.recentOutfits).toHaveLength(1);
   const account = new Account({ userId: 'other', accessToken: 'other', expiresAt: Date.now() + 300_000 });
   await screen.rerender(<WardrobeScreen key={account.session.userId} account={account} onLogout={jest.fn()} />);
-  expect(previous.cache.recentOutfits).toBeUndefined();
   await press('Kombin öner');
   await press('Seçmeden devam et');
-  expect(consent()).toHaveProp('value', false);
-  await fireEvent(consent(), 'valueChange', true);
-  expect(account.cache.recentOutfits).toEqual([]);
   await act(async () => finish());
-  score(50);
+  expect(screen.getByText('Favoriye ekle')).toBeOnTheScreen();
 });
 
 test('Android geri tuşu öneriyi kapatır ve dolap filtresini korur', async () => {
@@ -209,11 +133,7 @@ test('filtreye rağmen tüm dolabı kullanır ve tek adayın kayıtlı fotoğraf
 });
 
 test('yalnızca ilk üç farklı geçerli adayı sırayla gösterir, her birinde seçilen ceket vardır', async () => {
-  const account = await open(jacket, coat, shirt, jeans, dress, garment(6, 'Etek', 'bottom'), garment(7, 'Şort', 'bottom'));
-  await press('Kombin öner');
-  await press('Seçmeden devam et');
-  await fireEvent(consent(), 'valueChange', true);
-  await press('Dolaba dön');
+  await open(jacket, coat, shirt, jeans, dress, garment(6, 'Etek', 'bottom'), garment(7, 'Şort', 'bottom'));
   await press('Ceket');
   rank.mockResolvedValueOnce(response({ status: 'ready', results: [
     { code: 'C0', reason: 'Dolap dışı' }, { code: 'C4', reason, garmentIds: ['foreign'] },
@@ -224,7 +144,6 @@ test('yalnızca ilk üç farklı geçerli adayı sırayla gösterir, her birinde
   ] }));
   await press('Bu parçayla kombin öner');
   await press('Seçmeden devam et');
-  expect(account.cache.recentOutfits).toHaveLength(3);
   for (const [index, name] of ['Elbise', 'Kot', 'Etek'].entries()) {
     const result = within(screen.getByTestId(`outfit-${index + 1}`));
     expect(result.getByText(name)).toBeOnTheScreen();
@@ -243,6 +162,8 @@ test.each([
   expect(screen.getByText(message)).toBeOnTheScreen();
   expect(rank).not.toHaveBeenCalled();
   await press('Parça ekle');
+  expect(screen.queryByText(/Tek kareden birden fazla parça ekle/)).toBeNull();
+  expect(screen.queryByText(/Analiz için gönderdiğin fotoğraf/)).toBeNull();
   expect(screen.getByText('Fotoğraf çek')).toBeOnTheScreen();
 });
 
@@ -420,25 +341,15 @@ test('güncel hava önceki mevsim seçimini geçersiz kılar', async () => {
   expect(within(screen.getByTestId('outfit-1')).getByText('Elbise')).toBeOnTheScreen();
 });
 
-test('adayları izinli oturum puanlarıyla sıralar ve izin kapanınca puan göndermez', async () => {
+test('kayıtlı favoriler varken de benzerlik puanı göndermez', async () => {
   const red = { ...winterDress, color: 'red' };
   const account = await open(dress, red);
   jest.mocked(listFavorites).mockResolvedValueOnce([{ id: 'saved', garments: [red] }]);
   await press('Kombin öner');
-  await fireEvent(consent(), 'valueChange', true);
-  account.setRecentOutfits([dress.id]);
-  let finish!: () => void;
-  rank.mockReturnValueOnce(new Promise(resolve => { finish = () => resolve(response({}, 503)); }));
+  rank.mockResolvedValueOnce(response({}, 503));
   await press('Seçmeden devam et');
-  expect(JSON.parse(rank.mock.calls[0][1].body)).toEqual({
-    version: '9007199254740993', rankingVersion: 2,
-    candidates: [{ code: 'C1', garmentIds: [red.id] }, { code: 'C2', garmentIds: [dress.id] }],
-    signalsByCode: { C1: { favorite: 100, novelty: 100 }, C2: { favorite: 0, novelty: 0 } },
-  });
-  await fireEvent(consent(), 'valueChange', false);
-  await act(async () => finish());
-  expect(rank).toHaveBeenCalledTimes(1);
-  expect(within(screen.getByTestId('outfit-1')).getByText('Kışlık')).toBeOnTheScreen();
+  expect(JSON.parse(rank.mock.calls[0][1].body)).not.toHaveProperty('signalsByCode');
+  expect(screen.queryByText(/Favori benzerliği/)).toBeNull();
   expect(account.cache.recentOutfits).toBeUndefined();
   await press('Tekrar dene');
   expect(JSON.parse(rank.mock.calls[1][1].body)).not.toHaveProperty('signalsByCode');
