@@ -326,8 +326,8 @@ Sistem kamerasını doğrudan kullanmak için `frontend/.env.local` içinde
 
 Pilot varsayılan olarak kapalıdır. `frontend/.env.local` içinde
 `EXPO_PUBLIC_LIVE_CATEGORY=true` ayarlayın. `frontend` dizininde
-`npx expo run:android --device` veya macOS'ta `npx expo run:ios --device`
-ile yeniden derleyin. Expo Go ve eski derlemelerde manuel rehber çalışır.
+`npx expo run:android --device` ile fiziksel Android cihaz için yeniden derleyin.
+Expo Go ve eski derlemelerde manuel rehber çalışır.
 
 [Yerel Expo modülü](frontend/modules/studio-frames) Android'de
 [CameraX PreviewView](https://developer.android.com/reference/androidx/camera/view/PreviewView),
@@ -349,7 +349,7 @@ Eğim işareti yalnızca telefonun açısını bildirir. Çekim manueldir.
 
 Depo kökünde `npm --prefix frontend test -- category.test.tsx` ile sentetik
 kareleri ve kamera durum geçişlerini sınayın. Pilot açılmadan önce düşük donanımlı
-Android ve iOS cihazlarda ölçüm yapın. Geliştirme derlemesinde
+fiziksel bir Android cihazda ölçüm yapın. Geliştirme derlemesinde
 `frontend/.env.local` dosyasına `EXPO_PUBLIC_STUDIO_BENCHMARK=true` ekleyin,
 uygulamayı yeniden yükleyin ve stüdyoyu otomatik modda 60 saniye açık bırakın.
 Önizlemedeki sayaç ilk dakikada zamanında dönen geçerli ızgaraları gösterir
