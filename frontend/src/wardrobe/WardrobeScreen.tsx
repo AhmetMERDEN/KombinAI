@@ -15,7 +15,6 @@ import { OutfitScreen } from '../outfits/OutfitScreen';
 import { GarmentCard, type Selection } from './GarmentCard';
 import { categoryNames, GarmentEditor } from './GarmentEditor';
 import { PhotoIntakeScreen } from './PhotoIntakeScreen';
-import { MultiPhotoScreen } from './MultiPhotoScreen';
 import { pickPhoto } from './photoPicker';
 import { getWardrobe, InactiveAccount, WardrobeUnavailable } from './wardrobeRepository';
 
@@ -25,7 +24,7 @@ export function WardrobeScreen({ account, onLogout }: { account: Account; onLogo
   const [attempt, setAttempt] = useState(0);
   const [filter, setFilter] = useState<Category | null>(null);
   const [selected, setSelected] = useState<Selection>();
-  const [intake, setIntake] = useState<{ uri?: string; failed?: boolean; multi?: boolean }>();
+  const [intake, setIntake] = useState<{ uri?: string; failed?: boolean }>();
   const [outfit, setOutfit] = useState<{ anchorId?: string }>();
   const [showFavorites, setShowFavorites] = useState(false);
   const [single, setSingle] = useState(false);
@@ -219,10 +218,7 @@ export function WardrobeScreen({ account, onLogout }: { account: Account; onLogo
           })}
         </View>
       )}
-      {intake?.multi ? <MultiPhotoScreen account={account} onSingle={uri => setIntake({ uri })}
-        onClose={() => { setIntake(undefined); invalidate(); }} /> :
-        intake && <PhotoIntakeScreen account={account} initialUri={intake.uri} initialFailure={intake.failed}
-        onMulti={() => setIntake({ multi: true })}
+      {intake && <PhotoIntakeScreen account={account} initialUri={intake.uri} initialFailure={intake.failed}
         onCancel={() => setIntake(undefined)} onSaved={() => { setIntake(undefined); invalidate(); }} />}
     </View>
   );

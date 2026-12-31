@@ -1,7 +1,6 @@
 import { font, palette } from '../theme';
 import { uuid } from 'expo';
 import * as picker from 'expo-image-picker';
-import * as storage from 'expo-secure-store';
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { AppState, Image, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
@@ -23,37 +22,7 @@ const analysisErrors = {
   rate_limited: 'Saatlik 20 analiz sınırına ulaştın. Daha sonra tekrar dene.',
 };
 
-function PhotoNotice({ userId }: { userId: string }) {
-  const key = `kombinai.photoNotice.v6.${userId}`;
-  const [visible, setVisible] = useState(true);
-
-  useEffect(() => {
-    storage.getItemAsync(key).then(value => setVisible(value !== 'seen')).catch(() => setVisible(true));
-  }, [key]);
-
-  if (!visible) return null;
-  return (
-    <View style={styles.notice}>
-      <Text style={styles.body}>
-        Analiz et seçeneğiyle fotoğrafın Google Gemini’ye gönderilir. Yapay zekâ kıyafetin adını, kategorisini, rengini ve türünü önerir.
-        KombinAI arka planı kaldırır. Kaydetmeden önce temizlenmiş görseli kontrol edebilirsin.
-        Yalnızca kıyafeti gösteren, yüz veya kişisel bilgi içermeyen bir fotoğraf seç.
-        Kaydetmediğin fotoğraf KombinAI’da 24 saat taslak olarak saklanır. Kaydettiğin fotoğrafı yalnızca sen dolabında görebilirsin.
-        Google, kötüye kullanımı önlemek için fotoğrafı ve yanıtı daha uzun süre saklayabilir.
-        Hizmet koşullarına bağlı olarak Google bu verileri ürün geliştirmede kullanabilir. Yetkili çalışanlar da verileri inceleyebilir.
-      </Text>
-      <Pressable accessibilityRole="button" style={styles.link} onPress={() => {
-        setVisible(false);
-        void storage.setItemAsync(key, 'seen').catch(() => setVisible(true));
-      }}>
-        <Text style={styles.label}>Anladım</Text>
-      </Pressable>
-    </View>
-  );
-}
-
 type IntakeProps = {
-  onMulti?: () => void;
   account: Account; initialUri?: string; initialFailure?: boolean; onCancel: () => void; onSaved: () => void;
 };
 
@@ -62,7 +31,7 @@ export function PhotoIntakeScreen(props: IntakeProps) {
   return <Intake key={userId + '.' + expiresAt} {...props} />;
 }
 
-function Intake({ account, initialUri, initialFailure, onCancel, onSaved, onMulti }: IntakeProps) {
+function Intake({ account, initialUri, initialFailure, onCancel, onSaved }: IntakeProps) {
   const [original, setOriginal] = useState(initialUri);
   const [mode, setMode] = useState<CaptureMode>();
   const analyzing = useRef(false);
@@ -288,9 +257,7 @@ function Intake({ account, initialUri, initialFailure, onCancel, onSaved, onMult
               </Pressable>
             </>
           )}
-          <Text style={styles.caption}>{analysis ? 'Taslak ilk yüklemeden itibaren 24 saat geçerli.' :
-            'Analiz için gönderdiğin fotoğraf KombinAI’da 24 saat boyunca özel taslak olarak saklanır.'}</Text>
-          {!labels && <PhotoNotice userId={account.session.userId} />}
+          {analysis && <Text style={styles.caption}>Taslak ilk yüklemeden itibaren 24 saat geçerli.</Text>}
           {!labels && error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
           {!error && !sending && analysis && analysis.status !== 'ready' && (
             <Text accessibilityRole="alert" style={styles.error}>{analysisErrors[analysis.status]}</Text>
@@ -320,11 +287,6 @@ function Intake({ account, initialUri, initialFailure, onCancel, onSaved, onMult
             style={[styles.button, busy && styles.disabled]}>
             <Text style={styles.label}>Galeriden seç</Text>
           </Pressable>
-          {!uri && onMulti && (
-            <Pressable accessibilityRole="button" disabled={busy || sending} onPress={onMulti} style={styles.button}>
-              <Text style={styles.label}>Tek kareden birden fazla parça ekle</Text>
-            </Pressable>
-          )}
         </View>
       </ScrollView>
     </Modal>

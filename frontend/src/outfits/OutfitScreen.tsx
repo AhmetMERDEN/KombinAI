@@ -1,6 +1,6 @@
 import { font, palette } from '../theme';
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
-import { ActivityIndicator, BackHandler, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, BackHandler, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { provinceOptions } from '../../../backend/supabase/functions/_shared/provinces';
 import type { Context, EventKind, Weather } from '../../../backend/supabase/functions/_shared/context';
@@ -10,7 +10,6 @@ import type { Account } from '../../session';
 import { styleNames, type Style } from '../account/style';
 import type { Favorites } from '../favorites/useFavorites';
 import { OutfitPieces } from '../wardrobe/GarmentCard';
-import { favoriteScore, outfitKey, recentOutfits } from './personalization';
 import { eventNames, fetchWeather, recommendOutfits, type Recommendation } from './recommendOutfits';
 
 type Season = NonNullable<HybridRanking['season']>;
@@ -59,38 +58,12 @@ export function OutfitScreen({ style, account, snapshot, anchorId, onClose, onAd
     setContext({ event, weather: weather ?? undefined });
   }
 
-  const shown = useRef(new Set<string>());
   const anchor = snapshot.garments.find(item => item.id === anchorId);
-  // list_favorites omits style. Use the current wardrobe labels for saved pieces.
-  const favoriteOutfits = favorites.personalized && !favorites.loading && favorites.items?.length
-    ? favorites.items.map(item => item.garments.map(piece =>
-      snapshot.garments.find(garment => garment.id === piece.id) ?? piece))
-    : [];
-
-  // Read consent once per request. Favorite edits must not restart an in-flight ranking.
-  const readPersonalization = useEffectEvent(() => {
-    const recent = account.cache.recentOutfits;
-    return favorites.personalized && recent ? { favoriteOutfits, recent } : undefined;
-  });
 
   function retry() {
     setResult(undefined);
     start(context?.event);
   }
-
-  // Only committed results count. Changing consent must not replay the current cards.
-  useEffect(() => {
-    const recent = account.cache.recentOutfits;
-    if (!recent || !result || !('outfits' in result)) return;
-    const added: string[] = [];
-    for (const { garments } of result.outfits) {
-      const key = outfitKey(garments);
-      if (shown.current.has(key)) continue;
-      shown.current.add(key);
-      added.push(key);
-    }
-    account.setRecentOutfits(recentOutfits(recent, added));
-  }, [account, result]);
 
   useEffect(() => {
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -102,12 +75,11 @@ export function OutfitScreen({ style, account, snapshot, anchorId, onClose, onAd
 
   useEffect(() => {
     if (!context) return;
-    const personalization = readPersonalization();
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), modelRequestTimeoutMs);
     let active = true;
     void account.run(() => recommendOutfits(account.session, snapshot, anchorId, controller.signal,
-      style ? { ...context, style } : context, { season: context.weather ? undefined : season, personalization }), data => {
+      style ? { ...context, style } : context, { season: context.weather ? undefined : season }), data => {
       if (!active) return;
       if (data.status === 'stale') onStale();
       else setResult({ style, data });
@@ -135,8 +107,8 @@ export function OutfitScreen({ style, account, snapshot, anchorId, onClose, onAd
             {context?.event && <Text style={styles.caption}>Etkinlik · {eventNames[context.event]}</Text>}
             {context && !context.weather && season && <Text style={styles.caption}>Mevsim · {featureNames.seasons[season]}</Text>}
           </View>
-          {(!context || province) && <View>
-            {!context && <Text style={styles.heading}>Hava durumu (isteğe bağlı)</Text>}
+          {(!context || province) && <View style={styles.card}>
+            {!context && <Text accessibilityRole="header" style={styles.heading}>Hava durumu</Text>}
             {province && (
               <Text accessibilityLiveRegion="polite" style={styles.caption}>
                 {province.name} · {weather ? `${weather.tempC} °C · ${weather.rain ? 'Yağışlı' : 'Yağış yok'}`
@@ -145,9 +117,10 @@ export function OutfitScreen({ style, account, snapshot, anchorId, onClose, onAd
             )}
             {!context && (
               <View style={styles.events}>
-                <Pressable accessibilityRole="button" style={styles.back}
+                <Pressable accessibilityRole="button" accessibilityState={{ expanded: query !== undefined }}
+                  style={[styles.event, styles.button]}
                   onPress={() => setQuery(query === undefined ? '' : undefined)}>
-                  <Text style={styles.link}>{query !== undefined ? 'Kapat' : province ? 'İli değiştir' : 'İl seç'}</Text>
+                  <Text style={styles.label}>{query !== undefined ? 'Kapat' : province ? 'İli değiştir' : 'İl seç'}</Text>
                 </Pressable>
                 {province && <Pressable accessibilityRole="button" style={styles.back} onPress={() => {
                   setProvince(undefined);
@@ -179,7 +152,7 @@ export function OutfitScreen({ style, account, snapshot, anchorId, onClose, onAd
           </View>}
           {!context && !weather && !loadingWeather && query === undefined && (
             <View style={styles.card}>
-              <Text accessibilityRole="header" style={styles.heading}>Mevsim (isteğe bağlı)</Text>
+              <Text accessibilityRole="header" style={styles.heading}>Mevsim</Text>
               <View style={styles.events}>
                 {(Object.keys(featureNames.seasons) as Season[]).map(value => (
                   <Pressable key={value} accessibilityRole="button" accessibilityState={{ selected: season === value }}
@@ -207,17 +180,6 @@ export function OutfitScreen({ style, account, snapshot, anchorId, onClose, onAd
               </Pressable>
             </View>
           )}
-          <View style={styles.preference}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.body}>Favori benzerliğini göster</Text>
-              <Text style={styles.caption}>Bu oturumda favori benzerliği ve yenilik puanlarını cihazında hesaplayıp sıralama için sunucuya göndeririz.</Text>
-            </View>
-            <Switch accessibilityRole="switch" accessibilityLabel="Favori benzerliğini göster"
-              value={favorites.personalized} onValueChange={enabled => {
-                if (!enabled) shown.current.clear();
-                favorites.setPersonalized(enabled);
-              }} />
-          </View>
           {context && !result && (
             <View style={styles.card}>
               <ActivityIndicator color={palette.primary} />
@@ -255,9 +217,6 @@ export function OutfitScreen({ style, account, snapshot, anchorId, onClose, onAd
                 <Text accessibilityRole="header" style={styles.heading}>{index + 1}. kombin</Text>
                 <OutfitPieces account={account} garments={garments} />
                 <Text style={styles.body}>{reason}</Text>
-                {favorites.personalized && (
-                  <Text style={styles.caption}>Favori benzerliği · {favoriteScore(garments, favoriteOutfits)}/100</Text>
-                )}
                 {favorites.items && (
                   <Pressable accessibilityRole="button" style={styles.button} disabled={favorites.loading || favorites.saving}
                     onPress={() => void favorites.toggle(garments, saved)}>
@@ -299,7 +258,6 @@ const styles = StyleSheet.create({
   events: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   event: { flexBasis: '45%', flexGrow: 1, minHeight: 52, alignItems: 'center', justifyContent: 'center',
     backgroundColor: palette.low, borderRadius: 12 },
-  preference: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   title: { fontFamily: font.display, fontSize: 34, color: palette.ink },
   caption: { fontFamily: font.body, color: palette.muted, fontSize: 16, marginTop: 6 },
   card: { backgroundColor: palette.white, borderRadius: 16, padding: 16, borderColor: palette.container, borderWidth: 1, gap: 16 },
