@@ -61,7 +61,8 @@ test('hız ölçümü yalnızca ilk dakikada zamanında dönen geçerli ızgaral
   process.env.EXPO_PUBLIC_STUDIO_BENCHMARK = 'true';
   mockSample.mockResolvedValueOnce(null).mockResolvedValueOnce([]).mockResolvedValueOnce(blank);
   await open();
-  await tick(60000);
+  // Allow React to commit each guide update instead of batching the entire minute.
+  for (let i = 0; i < 240; i++) await tick();
   expect(screen.getByText('60 sn · 238 kare')).toBeTruthy();
   await press('Askı');
   expect(screen.queryByText('60 sn · 238 kare')).toBeNull();

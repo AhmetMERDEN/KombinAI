@@ -7,7 +7,8 @@ import { categories, type Category } from '../../../backend/supabase/functions/_
 import { font, palette } from '../theme';
 import { guide, type CaptureMode } from './captureGuide';
 import { categoryNames } from './GarmentEditor';
-import { chooseTemplate, classifyFrame, isValidFrame } from './liveCategory';
+import { chooseTemplate, isValidFrame } from './liveCategory';
+import { assess, hintIcon, measure } from './liveQuality';
 import { releaseCapture } from './photoPicker';
 import { studioFrames } from './studioFrames';
 
@@ -57,13 +58,27 @@ function useTilt() {
   return tilt;
 }
 
-function CaptureGuide({ mode, category }: { mode: CaptureMode; category: Category | null }) {
+type Quality = ReturnType<typeof measure>;
+
+function CaptureGuide({ mode, category, quality }: {
+  mode: CaptureMode; category: Category | null; quality: Quality | null | undefined;
+}) {
   const tilt = useTilt();
   const { template, aligned } = guide(mode, category, tilt);
   const flat = mode === 'flat';
-  const hint = tilt === null ? 'Kıyafetin tamamını çerçeveye alın'
+  const manualHint = tilt === null ? 'Kıyafetin tamamını çerçeveye alın'
     : aligned ? (flat ? 'Telefon yatay' : 'Telefon dik')
     : (flat ? 'Telefonu yatay tutun' : 'Telefonu dik tutun');
+  // Undefined selects the manual guide. Null means automatic sampling has no fresh result.
+  const live = quality === undefined ? null : assess({
+    fresh: !!quality, light: !!quality?.light, sharp: !!quality?.sharp,
+    still: !!quality?.still, single: !!quality?.single, full: !!quality?.full,
+    aligned: aligned && !!quality?.centered, stable: !!category,
+  });
+  const hint = live?.hint === 'Çerçeveyi hizalayın' && quality?.centered
+    ? (tilt === null ? 'Eğim verisi bekleniyor' : manualHint)
+    : live?.hint ?? manualHint;
+  const icon = live ? hintIcon(live.hint) : tilt === null ? '⊞' : aligned ? '✓' : flat ? '↔' : '↕';
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
       <View style={styles.frame}>
@@ -73,7 +88,7 @@ function CaptureGuide({ mode, category }: { mode: CaptureMode; category: Categor
         </Svg>
       </View>
       <View style={styles.hint}>
-        <Text style={styles.text} accessible={false}>{tilt === null ? '⊞' : aligned ? '✓' : flat ? '↔' : '↕'}</Text>
+        <Text style={styles.text} accessible={false}>{icon}</Text>
         <Text style={styles.text} accessibilityLiveRegion="polite">{hint}</Text>
       </View>
     </View>
@@ -104,52 +119,77 @@ export function StudioCamera({ onCapture, onCancel, onUnavailable = onCancel }: 
   const [mode, setMode] = useState<CaptureMode>('flat');
   const [manual, setManual] = useState<Category | 'general' | null>(studioFrames ? null : 'general');
   const [stable, setStable] = useState<Category | null>(null);
+  const [quality, setQuality] = useState<Quality | null>(null);
   const [autoSession, setAutoSession] = useState(0);
   const [sampleCount, setSampleCount] = useState<number | null>(null);
+  const benchmarkWindow = useRef({ deadline: 0, count: 0 });
   const category = manual === 'general' ? null : chooseTemplate(manual, stable);
   const [choosing, setChoosing] = useState(false);
+
+  // Count committed guide updates, excluding expired frames and sensor-only renders.
+  useEffect(() => {
+    const window = benchmarkWindow.current;
+    if (quality && Date.now() < window.deadline) window.count++;
+  }, [quality]);
 
   useEffect(() => {
     const frames = studioFrames;
     if (!frames || !ready || manual !== null) return;
     const benchmark = __DEV__ && process.env.EXPO_PUBLIC_STUDIO_BENCHMARK === 'true';
-    const deadline = Date.now() + 60000;
-    let count = 0;
-    const report = benchmark ? setTimeout(() => setSampleCount(count), 60000) : undefined;
+    const window = { deadline: benchmark ? Date.now() + 60000 : 0, count: 0 };
+    benchmarkWindow.current = window;
+    const report = benchmark ? setTimeout(() => setSampleCount(window.count), 60000) : undefined;
     let stopped = false;
-    let busy = false;
     let previous: Category | null = null;
+    let previousGrid: number[] | null = null;
+    let slow = 0;
+    let timer: ReturnType<typeof setTimeout>;
+    let watchdog: ReturnType<typeof setTimeout>;
     let matches = 0;
     let lastResult = 0;
     let expiry: ReturnType<typeof setTimeout>;
-    function accept(value: Category | null) {
+    function accept(grid: number[] | null) {
       clearTimeout(expiry);
       const now = Date.now();
-      matches = value && previous === value && now - lastResult <= maxFrameAge ? matches + 1 : 1;
+      const recent = now - lastResult <= maxFrameAge;
+      const result = grid ? measure(grid, recent ? previousGrid : null) : null;
+      previousGrid = grid;
+      setQuality(result);
+      const value = result?.category ?? null;
+      matches = value && previous === value && recent ? matches + 1 : 1;
       lastResult = now;
       previous = value;
       setStable(matches >= 3 ? value : null);
-      if (value) expiry = setTimeout(() => accept(null), maxFrameAge + 1);
+      if (grid) expiry = setTimeout(() => accept(null), maxFrameAge + 1);
+    }
+    function fallback() {
+      if (stopped || taking.current || !active.current) return;
+      accept(null);
+      setManual('general');
     }
     async function sample() {
-      if (busy || !frames || !camera.current || !active.current || taking.current) return;
+      if (!frames || !camera.current || !active.current || taking.current) return;
       const start = Date.now();
-      busy = true;
+      watchdog = setTimeout(fallback, 2000);
       const grid = await frames.sample(camera.current).catch(() => null);
-      busy = false;
+      clearTimeout(watchdog);
       if (stopped || !active.current || taking.current) return;
       const now = Date.now();
-      const fresh = now - start <= maxFrameAge ? grid : null;
-      if (benchmark && now < deadline && fresh && isValidFrame(fresh)) count++;
-      accept(fresh ? classifyFrame(fresh) : null);
+      const fresh = grid && now - start <= maxFrameAge && isValidFrame(grid) ? grid : null;
+      accept(fresh);
+      const elapsed = Date.now() - start;
+      slow = !fresh || elapsed > 300 ? slow + 1 : 0;
+      if (slow >= 8) return fallback();
+      const interval = slow >= 3 ? 450 : 250;
+      timer = setTimeout(() => void sample(), Math.max(0, interval - elapsed));
     }
     void sample();
-    const timer = setInterval(() => void sample(), 250);
     return () => {
       stopped = true;
       clearTimeout(report);
       clearTimeout(expiry);
-      clearInterval(timer);
+      clearTimeout(timer);
+      clearTimeout(watchdog);
       frames.stop();
     };
   }, [ready, mode, manual, autoSession]);
@@ -198,6 +238,7 @@ export function StudioCamera({ onCapture, onCancel, onUnavailable = onCancel }: 
           <Pressable key={option} accessibilityRole="button" accessibilityState={{ selected: mode === option }}
             style={[styles.choice, mode === option && styles.selected]} onPress={() => {
               if (mode !== option) {
+                setQuality(null);
                 setStable(null);
                 setSampleCount(null);
               }
@@ -214,7 +255,8 @@ export function StudioCamera({ onCapture, onCancel, onUnavailable = onCancel }: 
       <View style={styles.preview}>
         {Camera && <Camera ref={camera} style={StyleSheet.absoluteFill} facing="back"
           onCameraReady={() => setReady(true)} onMountError={() => finish(onUnavailable)} />}
-        {ready && <CaptureGuide mode={mode} category={category} />}
+        {ready && <CaptureGuide mode={mode} category={category}
+          quality={manual === null ? quality : undefined} />}
         {sampleCount !== null && <View style={styles.hint}>
           <Text style={styles.text}>60 sn · {sampleCount} kare</Text>
         </View>}
@@ -226,6 +268,7 @@ export function StudioCamera({ onCapture, onCancel, onUnavailable = onCancel }: 
                 style={[styles.choice, manual === option && styles.selected]}
                 onPress={() => {
                   if (option === null) setAutoSession(session => session + 1);
+                  setQuality(null);
                   setStable(null);
                   setSampleCount(null);
                   setManual(option);

@@ -345,14 +345,18 @@ Menüden kategori veya **Genel çerçeve** seçmek analizi durdurur.
 **Otomatik** seçeneğine tekrar dokunmak, mod değiştirmek veya 500 ms'den
 uzun süre sonuç alamamak tahmin geçmişini sıfırlar. 500 ms'den geç gelen
 kareler sayılmaz. Yeni şablon için tekrar üç eşleşme gerekir.
-Eğim işareti yalnızca telefonun açısını bildirir. Çekim manueldir.
+Otomatik modda [canlı rehber](frontend/src/wardrobe/liveQuality.ts) tek uyarı
+gösterir. Işık, kadraj, ürün sayısı, hareket, netlik, hizalama ve kategori
+uygunsa **Çekime hazır** görünür. Çekim her zaman manueldir. Sensör kesilirse
+hazır bildirimi kalkar. Yavaş cihazlarda örnekleme seyrekleşir, gerekirse
+manuel rehber açılır. **Otomatik** ile tekrar deneyebilirsiniz.
 
 Depo kökünde `npm --prefix frontend test -- category.test.tsx` ile sentetik
 kareleri ve kamera durum geçişlerini sınayın. Pilot açılmadan önce düşük donanımlı
 fiziksel bir Android cihazda ölçüm yapın. Geliştirme derlemesinde
 `frontend/.env.local` dosyasına `EXPO_PUBLIC_STUDIO_BENCHMARK=true` ekleyin,
 uygulamayı yeniden yükleyin ve stüdyoyu otomatik modda 60 saniye açık bırakın.
-Önizlemedeki sayaç ilk dakikada zamanında dönen geçerli ızgaraları gösterir
+Önizlemedeki sayaç ilk dakikada geçerli ızgaralarla ekrana yansıyan rehber güncellemelerini gösterir
 (hedef ≥180). Kategori bulunmayan geçerli kareler de sayılır. Sayaç
 sınıflandırma doğruluğunu ölçmez. Mod değişimi ölçümü yeniden başlatır.
 Ağ trafiğini ve uygulama dosyalarını çekim düğmesine basmadan önce ve sonra

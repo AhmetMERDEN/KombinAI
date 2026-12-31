@@ -140,3 +140,30 @@ kesildiğinde hizalama bildirimi kalkmalı. Çekim hâlâ çalışmalı.
   ([Faz 6 · #121](https://github.com/AhmetMERDEN/KombinAI/issues/121)) ertelendi.
   Önceki fazlar Android emülatörüyle ilerler. Son aşamada erişilebilir en düşük
   performanslı iPhone modelini ve iOS sürümünü kaydedip pilot kontrollerini çalıştır.
+
+### Canlı kalite rehberi · #117
+
+`npm --prefix frontend test -- quality.test.tsx` ile sentetik kareleri sınayın.
+[Geliştirme derlemesinde](README.md) canlı kategori ve hız sayacını açın.
+Otomatik modda 60 saniye boyunca çekim yapmayın. Her referansta en az 180
+güncelleme beklenir. Sayaç aynı uyarının yeni kareyle tekrar değerlendirilmesini
+de içerir. Sensör güncellemeleri ve geçersiz kareler sayılmaz.
+
+31 Aralık 2026 tarihli kıyafetsiz ölçümde geçici test girişi doğrudan
+`StudioCamera` bileşenini açtı. Infinix X6833B (Android 13) üzerinde
+225 güncelleme ölçüldü (3,75 Hz). Android 16 x86_64 emülatöründe
+[223 güncelleme ölçüldü](frontend/screenshots/studio-quality.png) (3,72 Hz).
+Bu sonuçlar gerçek kıyafet doğruluğunu veya ikinci fiziksel cihazı kapsamaz.
+
+- [ ] #116 için gerçek kıyafetle üç tutarlı tahminden sonra şablonu doğrulayın.
+  İki ürün gösterin, sonra manuel kategori seçin. Seçim korunmalı.
+- [ ] Düz zeminde ve askıda karanlık, ters ışık, kesik kol, sallanma,
+  bulanıklık ve sensör kaybını ayrı ayrı ve birlikte deneyin. Tek simge ve
+  tek uyarı görünmeli. Hatalı durumda **Çekime hazır** görünmemeli.
+- [ ] Sonuç 500 ms, eğim 1 saniye kesilince hazır bildiriminin kalktığını
+  kontrol edin. Sekiz ardışık geçersiz veya 300 ms'den yavaş örnekte ya da
+  2 saniye yanıtsız istekte manuel rehbere dönmeli. **Çek** çalışmalı.
+
+48 × 64 parlaklık ızgarasındaki kenarlar netliği, ardışık kare farkı hareketi,
+zemin ve merkez parlaklığı ters ışığı yaklaşık olarak gösterir. Beyaz zeminde
+siyah kumaş, yoğun desen veya gölge yanlış uyarıya yol açabilir.

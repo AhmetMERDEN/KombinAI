@@ -4,8 +4,8 @@ export function chooseTemplate(manual: Category | null, stable: Category | null)
   return manual ?? stable;
 }
 
-const width = 48;
-const height = 64;
+export const width = 48;
+export const height = 64;
 
 export function isValidFrame(gray: number[]) {
   return gray.length === width * height && gray.every(v => Number.isInteger(v) && v >= 0 && v <= 255);
@@ -13,6 +13,11 @@ export function isValidFrame(gray: number[]) {
 
 // Conservative silhouette rules for a single centered garment on a plain background.
 export function classifyFrame(gray: number[]): Category | null {
+  const shape = silhouette(gray);
+  return shape ? classifyShape(shape) : null;
+}
+
+export function silhouette(gray: number[]) {
   if (!isValidFrame(gray)) return null;
   const border = gray.filter((_, i) => i < width || i >= gray.length - width ||
     i % width === 0 || i % width === width - 1);
@@ -48,6 +53,10 @@ export function classifyFrame(gray: number[]): Category | null {
     left = Math.min(left, x);
     right = Math.max(right, x);
   }
+  return { rows, first, last, left, right };
+}
+
+export function classifyShape({ rows, first, last, left, right }: NonNullable<ReturnType<typeof silhouette>>): Category | null {
   const length = last - first + 1;
   if (length < 28 || right - left < 15 || Math.abs(left + right - 47) > 6) return null;
 
