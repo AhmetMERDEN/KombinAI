@@ -1,8 +1,22 @@
 # Yerel proje notları
 /AGENTS.md
 /docs/
-/backend/segmenter/KombinAI-115-1.json
-/backend/segmenter/KombinAI-115-tur2-1.json
+/.superpowers/
+/PILOT.md
+/VERIFICATION.md
+/frontend/FRONTEND-TASARIMI.md
+/frontend/screenshots/
+
+# Yerel görsel incelemeler ve değerlendirme verileri
+/backend/tests/Magaza_Ornek.png
+/backend/tests/regional-review.png
+/backend/segmenter/KombinAI-115-*.json
+
+# Python önbellekleri ve sanal ortamlar
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
 
 # Ortam değişkenleri
 .env
@@ -17,6 +31,9 @@ dist/
 *.tsbuildinfo
 .eslintcache
 npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
 
 # Expo ve React Native
 .expo/
@@ -25,6 +42,10 @@ npm-debug.log*
 /frontend/android/
 /frontend/ios/
 /frontend/.metro-health-check*
+/frontend/modules/*/android/.cxx/
+/frontend/modules/*/android/local.properties
+DerivedData/
+xcuserdata/
 
 # Mobil imzalama dosyaları
 /frontend/credentials.json
@@ -39,7 +60,13 @@ npm-debug.log*
 /backend/supabase/.temp/
 /backend/supabase/.branches/
 
-# İşletim sistemi
+# Editör ve işletim sistemi
+.idea/
+*.iml
+*.swp
+*.swo
+.vscode/*.local.json
+.vscode/*.log
 .DS_Store
 Thumbs.db
 Desktop.ini
